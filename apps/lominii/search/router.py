@@ -466,6 +466,77 @@ async def _crawler_lookup(
         }
 
         # ---------------------------------------------------------
+        # 1B. Character-index typo-tolerant candidate discovery
+        # ---------------------------------------------------------
+        character_scores = {}
+        character_terms = {}
+
+        for token in normalized_tokens[:8]:
+            query_units = [
+                unit.value
+                for unit in tokenize(token, language)
+                if unit.kind in ("L", "N")
+            ]
+            query_units = list(dict.fromkeys(query_units))
+
+            if len(query_units) < 2:
+                continue
+
+            max_distance = 1 if len(token) <= 4 else 2
+            minimum_overlap = max(2, (len(query_units) + 1) // 2)
+
+            try:
+                character_rows = (
+                    await db.execute(
+                        select(
+                            CrawlerWebsiteCharacter.url_hash,
+                            CrawlerWebsiteCharacter.normalized_token,
+                            func.count(
+                                func.distinct(CrawlerWebsiteCharacter.character)
+                            ).label("character_overlap"),
+                        )
+                        .where(
+                            CrawlerWebsiteCharacter.language == language,
+                            CrawlerWebsiteCharacter.character.in_(query_units),
+                        )
+                        .group_by(
+                            CrawlerWebsiteCharacter.url_hash,
+                            CrawlerWebsiteCharacter.normalized_token,
+                        )
+                        .having(
+                            func.count(
+                                func.distinct(CrawlerWebsiteCharacter.character)
+                            ) >= minimum_overlap
+                        )
+                        .limit(250)
+                    )
+                ).all()
+            except Exception as exc:
+                print(f"GridCrawler character lookup failed: {exc}")
+                continue
+
+            for row in character_rows:
+                candidate = (row.normalized_token or "").strip().lower()
+                if not candidate or candidate == token:
+                    continue
+
+                distance = _edit_distance(
+                    token,
+                    candidate,
+                    cap=max_distance,
+                )
+                if distance > max_distance:
+                    continue
+
+                denominator = max(len(token), len(candidate), 1)
+                similarity = max(0.0, 1.0 - (distance / denominator))
+                character_scores[row.url_hash] = (
+                    character_scores.get(row.url_hash, 0.0) + similarity
+                )
+                matched = character_terms.setdefault(row.url_hash, set())
+                matched.add(token)
+
+        # ---------------------------------------------------------
         # 2. Word-level GridCrawler traversal
         # ---------------------------------------------------------
         word_cells = []
@@ -561,9 +632,21 @@ async def _crawler_lookup(
         # ---------------------------------------------------------
         # 4. Combine candidate pages
         # ---------------------------------------------------------
+        memory_grid_hashes = []
+        try:
+            for mg_hit in gridcrawler.search_memory_grid(query, language, limit=30):
+                uh = mg_hit.get("url_hash")
+                if uh:
+                    memory_grid_hashes.append(uh)
+                    grid_scores[uh] = grid_scores.get(uh, 0) + 2
+        except Exception as exc:
+            print(f"MemoryGrid lookup skipped: {exc}")
+
         candidate_hashes = list(dict.fromkeys(
-            list(exact_scores)
+            memory_grid_hashes
+            + list(exact_scores)
             + list(grid_scores)
+            + list(character_scores)
             + list(text_page_hashes)
         ))
 
@@ -615,11 +698,13 @@ async def _crawler_lookup(
 
             exact_hits = exact_scores.get(page.url_hash, 0)
             grid_hits = grid_scores.get(page.url_hash, 0)
+            character_score = character_scores.get(page.url_hash, 0.0)
 
             return (
                 phrase_title,
                 exact_hits,
                 grid_hits,
+                character_score,
                 text_grid_match,
                 title_hits,
                 phrase_body,
@@ -636,6 +721,10 @@ async def _crawler_lookup(
         for page in pages[:12]:
             exact_hits = exact_scores.get(page.url_hash, 0)
             grid_hits = grid_scores.get(page.url_hash, 0)
+            character_score = round(
+                character_scores.get(page.url_hash, 0.0), 6
+            )
+            character_hits = len(character_terms.get(page.url_hash, set()))
             text_match = bool(
                 page.gsp_cell and page.gsp_cell in text_cell_set
             )
@@ -646,6 +735,8 @@ async def _crawler_lookup(
                 match_type = "exact"
             elif grid_hits:
                 match_type = "grid traversal"
+            elif character_hits:
+                match_type = "character traversal"
             else:
                 match_type = "text traversal"
 
@@ -668,9 +759,14 @@ async def _crawler_lookup(
                 "semantic_body_score": semantic_signal["body_score"],
                 "semantic_title_score": semantic_signal["title_score"],
                 "semantic_matched_terms": semantic_signal["matched_terms"],
+                "character_score": character_score,
+                "character_matches": character_hits,
+                "character_matched_terms": sorted(
+                    character_terms.get(page.url_hash, set())
+                ),
                 "source": (
                     "LOMINII GridCrawler"
-                    if grid_hits or text_match
+                    if grid_hits or text_match or character_hits
                     else "LOMINII crawler"
                 ),
                 "match_type": match_type,
@@ -821,6 +917,13 @@ async def _fetch_and_index_web_results(
                 existing.gsp_cell = cell
                 existing.last_crawled = now
             else:
+                ingest.index_into_memory_grid(
+                    url=page["url"],
+                    title=page["title"],
+                    content=page["content"],
+                    language=lang,
+                    metadata={"url_hash": url_hash, "source": "live_search_crawl"},
+                )
                 db.add(CrawlerPage(
                     url_hash=url_hash,
                     url=page["url"],
@@ -1667,3 +1770,22 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
         await db.rollback()
         print(f"Search persistence failed (results still returned): {type(exc).__name__}: {exc}")
     return response
+
+
+@router.get("/memory-grid/stats")
+async def memory_grid_stats():
+    grid = ingest.get_central_memory_grid()
+    return {
+        "ok": True,
+        "rows": grid.rows,
+        "cols": grid.cols,
+        "documents_indexed": grid.documents_added,
+        "words_indexed": grid.tokens_added,
+        "letter_buckets": len(grid.letter_index),
+    }
+
+
+@router.post("/memory-grid/sync")
+async def memory_grid_sync(limit: int = 500, db: AsyncSession = Depends(get_db)):
+    stats = await ingest.tokenization_bot.sync_from_db(db, limit=limit)
+    return {"ok": True, **stats}
