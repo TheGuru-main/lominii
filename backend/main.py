@@ -121,6 +121,16 @@ async def startup():
     except Exception as exc:
         print(f"Dictionary seeder not started: {exc}")
     asyncio.create_task(start_webhook_proxy_loop())
+    try:
+        from lominii_platform.database import AsyncSessionLocal
+        from lominii_platform.ingest import tokenization_bot
+        async def _sync_memory_grid():
+            async with AsyncSessionLocal() as db:
+                await tokenization_bot.sync_from_db(db, limit=1000)
+        asyncio.create_task(_sync_memory_grid())
+    except Exception as exc:
+        print(f"MemoryGrid sync skipped: {exc}")
+
 
 
 async def _ensure_search_indexes():
