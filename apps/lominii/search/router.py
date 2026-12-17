@@ -1789,3 +1789,59 @@ async def memory_grid_stats():
 async def memory_grid_sync(limit: int = 500, db: AsyncSession = Depends(get_db)):
     stats = await ingest.tokenization_bot.sync_from_db(db, limit=limit)
     return {"ok": True, **stats}
+
+
+def _classify_search_entities(query: str, wiki_items: list, dict_def: str | None) -> dict:
+    """Extract structured People, Place, and conditional Dictionary context when relevant."""
+    q_low = (query or "").strip().lower()
+    words = [w for w in q_low.split() if w]
+    is_lexical = (
+        len(words) == 1
+        or q_low.startswith(("define ", "meaning of ", "what is ", "definition of "))
+    )
+
+    person_card = None
+    place_card = None
+    for item in wiki_items or []:
+        title = str(item.get("title") or "")
+        extract = str(item.get("extract") or "")
+        ext_low = extract.lower()
+        if not person_card and any(k in ext_low for k in ("born ", "is a ", "was a ", "politician", "scientist", "founder", "author", "musician", "athlete", "professor", "engineer")):
+            person_card = {
+                "name": title,
+                "summary": extract[:360],
+                "url": item.get("url"),
+                "source": "Encyclopedia Bio",
+            }
+        if not place_card and any(k in ext_low for k in ("city in", "state in", "country in", "capital of", "located in", "river", "region", "local government", "municipality", "university")):
+            place_card = {
+                "name": title,
+                "summary": extract[:360],
+                "url": item.get("url"),
+                "query": title,
+            }
+
+    return {
+        "show_dictionary": bool(dict_def and is_lexical),
+        "person_details": person_card,
+        "place_details": place_card,
+    }
+
+
+@router.post("/telemetry")
+async def ingest_search_telemetry(request: Request):
+    from lominii_platform.ai.inference.click import record_behavioral_signal
+    body = await request.json()
+    identity = "guest"
+    auth = request.headers.get("authorization") or ""
+    if auth.lower().startswith("bearer "):
+        payload = validate_token(auth.split(" ", 1)[1].strip())
+        if payload and payload.get("sub"):
+            identity = str(payload["sub"])
+    events = body.get("events") if isinstance(body, dict) else []
+    profile = record_behavioral_signal(identity, events if isinstance(events, list) else [])
+    return {
+        "ok": True,
+        "mastery_level": profile.get("mastery_level"),
+        "tracked_topics": len(profile.get("topics") or {}),
+    }
