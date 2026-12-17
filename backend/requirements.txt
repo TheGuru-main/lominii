@@ -17,3 +17,6 @@ pycountry
 psycopg[binary]
 langdetect==1.0.9
 bcrypt==4.0.1
+rapidocr-onnxruntime
+pypdf
+pillow

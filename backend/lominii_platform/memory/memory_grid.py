@@ -140,10 +140,8 @@ except ImportError:
 # TOKENIZER
 # ============================================================================
 
-from lominii_platform.tokenizer import (
-    normalize_lang,
-    tokenize,
-)
+from lominii_platform.alphabets import normalize_lang
+from lominii_platform.keymaps.keyboard import tokenize
 
 
 # ============================================================================
@@ -199,13 +197,13 @@ GRID_ROWS = 64
 # LOMINII-GRID-COLS-FROM-FACE
 def _lominii_grid_cols() -> int:
     try:
-        from lominii_platform.tokenizer.tokenizer import LOMINII_FACE
+        from lominii_platform.universal_face import FACE_COLS; LOMINII_FACE = {"next_id": FACE_COLS}
         n = int(LOMINII_FACE.get("next_id") or 0)
         if n > 0:
             return n
     except Exception:
         try:
-            from lominii_platform.tokenizer import LOMINII_FACE
+            from lominii_platform.universal_face import FACE_COLS; LOMINII_FACE = {"next_id": FACE_COLS}
             n = int(LOMINII_FACE.get("next_id") or 0)
             if n > 0:
                 return n

@@ -25,43 +25,27 @@
   <link rel="stylesheet" href="css/scrapingbee.css">
 </head>
 <body>
-
   <canvas id="particleCanvas"></canvas>
 
-  <!-- LANDING PAGE (Neo-Life Interactive) -->
+  <!-- LANDING PAGE -->
   <div id="landingView">
     <div class="landing-container neolife-shell">
-      <div class="neolife-pulse-badge"><span class="pulse-dot"></span> LOMINII Adaptive Knowledge Engine</div>
-      <div class="logo-icon" aria-label="LOMINII"><i class="fa fa-globe" aria-hidden="true"></i></div>
+      <div class="neolife-pulse-badge"><span class="pulse-dot"></span> LOMINII Adaptive Intelligence</div>
+      <div class="logo-icon" aria-label="LOMINII"><i class="fa fa-globe"></i></div>
       <h1>LOMINII</h1>
-      <p class="tagline">Deep search, adaptive learning, and high-signal intelligence.</p>
-
+      <p class="tagline">Deep search, adaptive learning, career intelligence, and live discovery.</p>
       <div class="landing-quick-search">
         <input type="text" id="landingQuickInput" placeholder="Ask or research anything freely…" maxlength="300">
         <button type="button" id="btnLandingQuickGo" aria-label="Explore query"><i class="fa fa-arrow-right"></i></button>
       </div>
-
       <div class="neolife-feature-grid" aria-label="Explore LOMINII Features">
-        <button type="button" class="feature-capsule" data-launch-mode="research">
-          <i class="fa fa-flask"></i><div><strong>Deep Research</strong><span>Multi-source synthesis</span></div>
-        </button>
-        <button type="button" class="feature-capsule" data-launch-mode="learn">
-          <i class="fa fa-graduation-cap"></i><div><strong>Adaptive Learn</strong><span>Tailored to your pace</span></div>
-        </button>
-        <button type="button" class="feature-capsule" data-launch-mode="news">
-          <i class="fa fa-newspaper-o"></i><div><strong>News</strong><span>Tailored briefings</span></div>
-        </button>
-        <button type="button" class="feature-capsule" data-launch-mode="map">
-          <i class="fa fa-map-marker"></i><div><strong>Map & Places</strong><span>Explore locations</span></div>
-        </button>
-        <button type="button" class="feature-capsule" data-launch-mode="videos">
-          <i class="fa fa-play-circle"></i><div><strong>Video Hub</strong><span>Curated discovery</span></div>
-        </button>
-        <button type="button" class="feature-capsule" data-launch-mode="folder">
-          <i class="fa fa-folder-open"></i><div><strong>Phone Folder</strong><span>Browse local files</span></div>
-        </button>
+        <button type="button" class="feature-capsule" data-launch-mode="research"><i class="fa fa-flask"></i><div><strong>Deep Research</strong><span>Multi-source synthesis</span></div></button>
+        <button type="button" class="feature-capsule" data-launch-mode="learn"><i class="fa fa-graduation-cap"></i><div><strong>Adaptive Learn</strong><span>Career & study paths</span></div></button>
+        <button type="button" class="feature-capsule" data-launch-mode="news"><i class="fa fa-newspaper-o"></i><div><strong>News & Hot Feed</strong><span>Live briefings</span></div></button>
+        <button type="button" class="feature-capsule" data-launch-mode="map"><i class="fa fa-map-marker"></i><div><strong>Map & Places</strong><span>Explore locations</span></div></button>
+        <button type="button" class="feature-capsule" data-launch-mode="videos"><i class="fa fa-play-circle"></i><div><strong>Videos</strong><span>Discover & save</span></div></button>
+        <button type="button" class="feature-capsule" data-launch-mode="folder"><i class="fa fa-folder-open"></i><div><strong>Phone Folder</strong><span>Memory & accessories</span></div></button>
       </div>
-
       <div class="landing-cta-group">
         <button class="btn btn-primary" id="btnSignup"><i class="fa fa-user-plus"></i> Create account</button>
         <button class="btn btn-outline" id="btnExplore"><i class="fa fa-compass"></i> Explore free</button>
@@ -76,9 +60,7 @@
     <header class="header">
       <a class="logo" href="#" id="homeLogo"><span class="logo-icon">♾️</span><span>LOMINII</span></a>
       <div class="header-actions">
-        <button type="button" class="header-pill-btn" id="btnHeaderPhoneFolder" title="Visit Phone Folder">
-          <i class="fa fa-folder-open"></i> <span>Phone Folder</span>
-        </button>
+        <button type="button" class="header-icon-btn" id="btnHeaderPhoneFolder" title="Phone Folder & Accessories" aria-label="Phone Folder">📂</button>
         <div class="user-icon" id="userIcon">👤
           <div class="dropdown" id="userDropdown">
             <a href="#" id="btnProfile">My Profile</a>
@@ -89,32 +71,18 @@
       </div>
 
       <div id="settingsPanel" class="settings-panel">
-        <div class="panel-header">
-          <h3>⚙️ Settings</h3>
-          <button class="close-btn" onclick="closeSettings()">✕</button>
-        </div>
+        <div class="panel-header"><h3>⚙️ Settings</h3><button class="close-btn" onclick="closeSettings()">✕</button></div>
         <div class="settings-content">
           <div class="settings-section">
             <h4>🌐 General</h4>
             <label>Language</label>
-            <select id="settingLanguage">
-              <option value="en">English</option>
-              <option value="yo">Yoruba</option>
-              <option value="ha">Hausa</option>
-              <option value="ig">Igbo</option>
-            </select>
+            <select id="settingLanguage"><option value="en">English</option><option value="yo">Yoruba</option><option value="ha">Hausa</option><option value="ig">Igbo</option></select>
             <label>Country</label>
-            <select id="settingCountry">
-              <option value="Nigeria">Nigeria</option>
-              <option value="Ghana">Ghana</option>
-              <option value="Kenya">Kenya</option>
-              <option value="Other">Other</option>
-            </select>
+            <select id="settingCountry"><option value="Nigeria">Nigeria</option><option value="Ghana">Ghana</option><option value="Kenya">Kenya</option><option value="Other">Other</option></select>
           </div>
           <div class="settings-section">
             <h4>📡 Data Sources</h4>
             <label class="toggle-row"><input type="checkbox" id="sourceWikipedia" checked><span>Wikipedia</span></label>
-            <label class="toggle-row"><input type="checkbox" id="sourceBanking"><span>Banking / Finance</span></label>
             <label class="toggle-row"><input type="checkbox" id="sourceNews" checked><span>News</span></label>
             <label class="toggle-row"><input type="checkbox" id="sourceDictionary" checked><span>Dictionary</span></label>
           </div>
@@ -125,12 +93,13 @@
     </header>
 
     <div class="main-content" id="mainContent">
+      <!-- HOME WORKSPACE (Hot News, News, Videos, Tailored Career & Do You Know + ScrapingBee Video stays here) -->
       <div id="homeView">
         <div class="search-hero-wrap">
-          <div class="search-mode-pills" role="tablist" aria-label="Search Modes">
+          <div class="search-mode-pills" role="tablist">
             <button type="button" class="mode-pill active" data-search-mode="all">⚡ Instant</button>
             <button type="button" class="mode-pill" data-search-mode="research">🔬 Deep Research</button>
-            <button type="button" class="mode-pill" data-search-mode="learn">🎓 Adaptive Tutor</button>
+            <button type="button" class="mode-pill" data-search-mode="learn">🎓 Learn & Career</button>
             <button type="button" class="mode-pill" data-search-mode="news">📰 News</button>
           </div>
           <div class="search-section">
@@ -139,20 +108,15 @@
           </div>
         </div>
 
-        <div id="searchResults" class="search-results"></div>
-
         <div class="segmented-hub" id="homeCards">
-          <section class="segment-container" id="cardTrending">
-            <div class="segment-header">
-              <div><span class="segment-tag">ADAPTIVE PULSE</span><h3>🔥 Trending & Study Topics</h3></div>
-              <span class="mastery-pill" id="masteryBadge">Explorer</span>
-            </div>
-            <div id="trendingList" class="loading-text">Loading topics…</div>
+          <section class="segment-container tone-hot" id="cardHotNews">
+            <div class="segment-header"><div><span class="segment-tag">BREAKING PULSE</span><h3>🔥 Hot News</h3></div><span class="mastery-pill" id="masteryBadge">Explorer</span></div>
+            <div id="hotNewsList" class="loading-text">Loading hot headlines…</div>
           </section>
 
-          <section class="segment-container" id="cardNews">
+          <section class="segment-container tone-news" id="cardNews">
             <div class="segment-header">
-              <div><span class="segment-tag">TAILORED BRIEFINGS</span><h3>📰 News</h3></div>
+              <div><span class="segment-tag">TAILORED FEED</span><h3>📰 News</h3></div>
               <div class="news-cat-pills">
                 <button type="button" class="mini-pill active" data-news-cat="general">All</button>
                 <button type="button" class="mini-pill" data-news-cat="technology">Tech</button>
@@ -162,69 +126,52 @@
             <div id="newsList" class="loading-text">Curating news…</div>
           </section>
 
-          <section class="segment-container" id="cardMap">
-            <div class="segment-header">
-              <div><span class="segment-tag">SPATIAL & PLACES</span><h3>🗺️ Map & Locations</h3></div>
-              <button type="button" class="segment-action-btn" id="btnOpenMapScreen">Open Full Map →</button>
-            </div>
-            <p id="mapStatus" class="segment-subtext">Tap to explore interactive maps, nearby landmarks, and regional locations.</p>
-            <div class="prayer-strip" id="prayerList">Detecting local prayer times…</div>
+          <section class="segment-container tone-career" id="cardCareer">
+            <div class="segment-header"><div><span class="segment-tag">GROWTH & SKILLS</span><h3>💼 Tailored Career</h3></div><button type="button" class="segment-action-btn" data-go-screen="researchLearn">Open Studio →</button></div>
+            <div id="careerList" class="loading-text">Tailoring career paths from your activity…</div>
           </section>
 
-          <section class="segment-container" id="cardPhoneFolder">
-            <div class="segment-header">
-              <div><span class="segment-tag">DEVICE STORAGE</span><h3>📂 Phone Memory & Files</h3></div>
-              <button type="button" class="segment-action-btn primary-glow" id="btnVisitPhoneFolder">
-                <i class="fa fa-folder-open"></i> Visit Phone Folder
-              </button>
-            </div>
-            <p class="segment-subtext">Access documents, downloads, audio, videos, and device accessories inside LOMINII.</p>
-            <div class="quick-folder-chips">
-              <button type="button" class="folder-chip" data-folder-filter="all">📁 All Files</button>
-              <button type="button" class="folder-chip" data-folder-filter="document">📄 Docs & PDFs</button>
-              <button type="button" class="folder-chip" data-folder-filter="media">🎬 Videos & Audio</button>
-              <button type="button" class="folder-chip" data-folder-filter="image">🖼️ Images</button>
-            </div>
+          <section class="segment-container tone-dyk" id="cardDoYouKnow">
+            <div class="segment-header"><div><span class="segment-tag">KNOWLEDGE SPARK</span><h3>💡 Do You Know?</h3></div><div id="trendingList" class="inline-chips"></div></div>
+            <div id="doYouKnowList" class="loading-text">Generating insights…</div>
           </section>
 
-          <section class="segment-container segment-wide" id="videoDiscoveryContainer">
-            <div class="segment-header">
-              <div><span class="segment-tag">VISUAL LEARNING</span><h3>🎬 Video Discovery</h3></div>
-              <div class="video-cat-pills">
-                <button type="button" class="mini-pill active" data-video-topic="educational documentaries">Learn</button>
-                <button type="button" class="mini-pill" data-video-topic="science and technology breakthroughs">Tech</button>
-                <button type="button" class="mini-pill" data-video-topic="world news analysis">Briefings</button>
-              </div>
-            </div>
-            <div id="videoContainersGrid" class="video-cards-grid">
-              <div class="video-tile" data-video-query="How decentralized internet works">
-                <div class="video-thumb"><span>▶</span></div>
-                <div class="video-meta"><strong>Decentralized Web Explained</strong><small>Educational • Tap to research & watch</small></div>
-              </div>
-              <div class="video-tile" data-video-query="AI research breakthroughs 2026">
-                <div class="video-thumb"><span>▶</span></div>
-                <div class="video-meta"><strong>Frontier AI & Reasoning</strong><small>Science & Tech • Tap to explore</small></div>
-              </div>
-              <div class="video-tile" data-video-query="African tech innovation and economy">
-                <div class="video-thumb"><span>▶</span></div>
-                <div class="video-meta"><strong>Innovation & Civic Growth</strong><small>Briefing • Tap to explore</small></div>
-              </div>
-            </div>
-          </section>
-
-          <section class="segment-container segment-wide" id="openGames">
-            <div class="segment-header">
-              <div><span class="segment-tag">INTERACTIVE ARENA</span><h3>🎮 LOMINII Play & Social</h3></div>
-              <span class="segment-subtext">Ludo · Chess · Draft · Snooker</span>
-            </div>
+          <section class="segment-container segment-wide tone-video" id="homeVideoFeed">
+            <div class="segment-header"><div><span class="segment-tag">CURATED WATCH</span><h3>🎬 Videos</h3></div><span class="segment-subtext" id="prayerList"></span></div>
+            <div id="homeVideoList" class="video-cards-grid"></div>
           </section>
         </div>
       </div>
 
-      <!-- DEDICATED MAP & LOCATIONS SCREEN -->
+      <!-- DISTINCT SCREEN 1: SEARCH RESULTS -->
+      <div id="searchResultsView" style="display: none;">
+        <div class="workspace-topbar">
+          <button type="button" class="segment-action-btn" onclick="goHome()">← Home</button>
+          <div class="search-section compact-search">
+            <input type="text" class="search-input" placeholder="Refine your search…" id="resultsSearchInput">
+            <button class="btn" id="btnResultsSearch">Search</button>
+          </div>
+        </div>
+        <div id="searchResults" class="search-results"></div>
+      </div>
+
+      <!-- DISTINCT SCREEN 2: DEEP RESEARCH & LEARNING STUDIO -->
+      <div id="researchLearnView" style="display: none;">
+        <div class="workspace-topbar">
+          <h2>🎓 Deep Research &amp; Learning Studio</h2>
+          <button type="button" class="segment-action-btn" onclick="goHome()">← Home</button>
+        </div>
+        <div class="search-section" style="margin-bottom:1.2rem;">
+          <input type="text" class="search-input" id="studioTopicInput" placeholder="Enter a topic, skill, or career path to study deeply…">
+          <button type="button" class="btn" id="btnStudioExplore">Research</button>
+        </div>
+        <div id="studioOutput" class="segmented-hub"></div>
+      </div>
+
+      <!-- DISTINCT SCREEN 3: MAP & LOCATIONS -->
       <div id="mapView" style="display: none;">
         <div class="workspace-topbar">
-          <h2>🗺️ Map & Locations Explorer</h2>
+          <h2>🗺️ Map &amp; Locations</h2>
           <div class="map-search-bar">
             <input type="text" id="mapPlaceInput" placeholder="Search city, state, landmark, or address…">
             <button type="button" class="btn btn-sm" id="btnMapPlaceSearch">Locate</button>
@@ -232,36 +179,41 @@
         </div>
         <div id="fullInteractiveMap" class="full-map-canvas"></div>
         <div class="map-details-panel" id="mapPlaceDetails">
-          <h3>📍 Location & Regional Intelligence</h3>
+          <h3>📍 Location &amp; Regional Intelligence</h3>
           <p id="mapCoordSummary">Locating your position…</p>
           <div id="mapNearbyRegions" class="trend-chips-wrap"></div>
         </div>
       </div>
 
-      <!-- PHOENIX-STYLE PHONE FOLDER & ACCESSORIES EXPLORER -->
+      <!-- DISTINCT SCREEN 4: PHONE MEMORY & ACCESSORIES (Permission Prompt -> Full Render) -->
       <div id="deviceVaultView" style="display: none;">
         <div class="workspace-topbar">
-          <h2>📂 Phone Folder & Accessories</h2>
-          <div class="vault-actions">
-            <button type="button" class="btn btn-primary btn-sm" id="btnPickDirectory">
-              <i class="fa fa-folder-open"></i> Open Phone Directory
-            </button>
-            <label class="btn btn-outline btn-sm" style="cursor:pointer;">
-              <i class="fa fa-file"></i> Select Files / Folder
+          <h2>📂 Phone Memory &amp; Accessories</h2>
+          <button type="button" class="segment-action-btn" onclick="goHome()">← Home</button>
+        </div>
+        <div id="vaultPermissionPrompt" class="permission-card">
+          <div class="perm-icon">📱</div>
+          <h3>Grant Phone Storage &amp; Accessories Access</h3>
+          <p>LOMINII needs your permission to scan and organize your phone folders, downloads, media, documents, and connected storage accessories locally on your device.</p>
+          <div class="landing-cta-group">
+            <button type="button" class="btn btn-primary" id="btnGrantFolderAccess"><i class="fa fa-check-circle"></i> Allow &amp; Open Phone Memory</button>
+            <label class="btn btn-outline" style="cursor:pointer;">
+              <i class="fa fa-folder-open"></i> Select Storage Folder
               <input type="file" id="fallbackFolderInput" webkitdirectory directory multiple hidden>
             </label>
           </div>
         </div>
-        <div class="vault-filter-bar">
-          <button type="button" class="mini-pill active" data-vault-type="all">All (<span id="countAll">0</span>)</button>
-          <button type="button" class="mini-pill" data-vault-type="document">Docs (<span id="countDoc">0</span>)</button>
-          <button type="button" class="mini-pill" data-vault-type="media">Video/Audio (<span id="countMedia">0</span>)</button>
-          <button type="button" class="mini-pill" data-vault-type="image">Images (<span id="countImg">0</span>)</button>
-          <input type="text" id="vaultSearchInput" placeholder="Filter local files…" class="vault-search-box">
-        </div>
-        <div id="vaultPreviewPane" class="vault-preview-pane" style="display:none;"></div>
-        <div id="vaultFileList" class="vault-file-list">
-          <div class="placeholder">Tap <strong>Open Phone Directory</strong> or <strong>Select Files / Folder</strong> to browse your phone memory, downloads, and connected storage inside LOMINII.</div>
+        <div id="vaultExplorerBody" style="display: none;">
+          <div class="vault-filter-bar">
+            <button type="button" class="mini-pill active" data-vault-type="all">All (<span id="countAll">0</span>)</button>
+            <button type="button" class="mini-pill" data-vault-type="folder">Folders (<span id="countFolders">0</span>)</button>
+            <button type="button" class="mini-pill" data-vault-type="document">Docs (<span id="countDoc">0</span>)</button>
+            <button type="button" class="mini-pill" data-vault-type="media">Video/Audio (<span id="countMedia">0</span>)</button>
+            <button type="button" class="mini-pill" data-vault-type="image">Images (<span id="countImg">0</span>)</button>
+            <input type="text" id="vaultSearchInput" placeholder="Filter files & folders…" class="vault-search-box">
+          </div>
+          <div id="vaultPreviewPane" class="vault-preview-pane" style="display:none;"></div>
+          <div id="vaultFileList" class="vault-file-list"></div>
         </div>
       </div>
 
@@ -277,17 +229,19 @@
     </div>
 
     <nav class="footer-nav" aria-label="LOMINII navigation">
-      <div class="nav-icon active" data-destination="search" role="button" tabindex="0"><i class="fa fa-search"></i><span>Search</span></div>
-      <div class="nav-icon" data-destination="play" role="button" tabindex="0"><i class="fa fa-gamepad"></i><span>Play</span></div>
-      <div class="nav-icon" data-destination="research" role="button" tabindex="0"><i class="fa fa-flask"></i><span>Research</span></div>
-      <div class="nav-icon" data-destination="discovery" role="button" tabindex="0"><i class="fa fa-compass"></i><span>Discover</span></div>
+      <div class="nav-icon active" data-destination="search" role="button" tabindex="0"><i class="fa fa-home"></i><span>Home</span></div>
+      <div class="nav-icon" data-destination="results" role="button" tabindex="0"><i class="fa fa-search"></i><span>Results</span></div>
+      <div class="nav-icon" data-destination="researchLearn" role="button" tabindex="0"><i class="fa fa-graduation-cap"></i><span>Learn</span></div>
+      <div class="nav-icon" data-destination="research" role="button" tabindex="0"><i class="fa fa-newspaper-o"></i><span>News</span></div>
+      <div class="nav-icon" data-destination="discovery" role="button" tabindex="0"><i class="fa fa-play-circle"></i><span>Videos</span></div>
       <div class="nav-icon" data-destination="map" role="button" tabindex="0"><i class="fa fa-map-marker"></i><span>Map</span></div>
-      <div class="nav-icon" data-destination="vault" role="button" tabindex="0"><i class="fa fa-folder-open"></i><span>Files</span></div>
+      <div class="nav-icon" data-destination="vault" role="button" tabindex="0"><i class="fa fa-folder-open"></i><span>Folder</span></div>
+      <div class="nav-icon" data-destination="play" role="button" tabindex="0"><i class="fa fa-gamepad"></i><span>Play</span></div>
       <div class="nav-icon" data-destination="quran" role="button" tabindex="0"><i class="fa fa-book"></i><span>Quran</span></div>
       <div class="nav-icon" data-destination="connect" role="button" tabindex="0"><i class="fa fa-external-link"></i><span>Connect</span></div>
     </nav>
 
-    <div class="back-toggle" id="backToggle" onclick="goHome()">← Back to Search</div>
+    <div class="back-toggle" id="backToggle" onclick="goHome()">← Back to Home</div>
     <br><footer class="footer">Powered by <strong>THE_GURUINNOVATION</strong></footer>
   </div>
 

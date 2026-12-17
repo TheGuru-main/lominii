@@ -1,4 +1,4 @@
-// ========== LOMINII Search, Behavioral Telemetry, Map & Phone Vault ==========
+// ========== LOMINII Search, Telemetry, Home Insights, Map & Phone Memory ==========
 function escapeSearchHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -10,7 +10,7 @@ function searchResultLink(item) {
   try {
     const parsed = new URL(String((item && item.url) || ""));
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return title;
-    return `<a href="${escapeSearchHtml(parsed.href)}" target="_blank" rel="noopener noreferrer">${title}</a>`;
+    return `<a href="${escapeSearchHtml(parsed.href)}" target="_blank" rel="noopener noreferrer" data-track-link="${escapeSearchHtml(item.title || parsed.hostname)}">${title}</a>`;
   } catch (_) {
     return title;
   }
@@ -24,7 +24,7 @@ const LominiiTelemetry = {
 
   track(type, extra = {}) {
     this.queue.push({ type, ts: Date.now(), ...extra });
-    if (this.queue.length >= 6) this.flush();
+    if (this.queue.length >= 5) this.flush();
   },
 
   startTopic(topic) {
@@ -60,6 +60,11 @@ const LominiiTelemetry = {
   },
 };
 
+document.addEventListener("click", (e) => {
+  const link = e.target.closest("[data-track-link]");
+  if (link) LominiiTelemetry.track("link_tap", { topic: link.dataset.trackLink });
+});
+
 window.addEventListener("scroll", () => {
   const doc = document.documentElement;
   const total = Math.max(1, doc.scrollHeight - window.innerHeight);
@@ -75,20 +80,19 @@ const SEARCH_MAX_QUERY = 300;
 let searchSequence = 0;
 let searchController = null;
 let searchBlockedUntil = 0;
-let searchCooldownTimer = null;
 let currentSearchMode = "all";
 
 function setSearchBusy(busy) {
-  const button = document.getElementById("btnSearch");
-  if (!button) return;
-  button.disabled = busy;
-  button.setAttribute("aria-busy", busy ? "true" : "false");
+  ["btnSearch", "btnResultsSearch"].forEach(id => {
+    const b = document.getElementById(id);
+    if (b) { b.disabled = busy; b.setAttribute("aria-busy", busy ? "true" : "false"); }
+  });
 }
 
 function showSearchError(resultsDiv, message, canRetry) {
   resultsDiv.innerHTML = '<div class="error-state" role="alert">⚠️ ' + escapeSearchHtml(message) +
     (canRetry ? '<br><button type="button" class="search-retry" data-search-retry>Try again</button>' : "") + "</div>";
-  resultsDiv.querySelector("[data-search-retry]")?.addEventListener("click", performSearch);
+  resultsDiv.querySelector("[data-search-retry]")?.addEventListener("click", () => performSearch());
 }
 
 function searchLanguageFor(input) {
@@ -101,125 +105,43 @@ function searchLanguageFor(input) {
 function renderSearchResults(resultsDiv, query, data) {
   LominiiTelemetry.startTopic(query);
   const list = v => (Array.isArray(v) ? v : []);
-  const news = list(data.news);
-  const wikipedia = list(data.wikipedia);
-  const webResults = list(data.web_results);
-  const crawlerResults = list(data.crawler_results);
-  const related = list(data.related_questions);
+  const news = list(data.news), wikipedia = list(data.wikipedia), webResults = list(data.web_results), crawlerResults = list(data.crawler_results), related = list(data.related_questions);
   const entityCtx = (data.entity_context && typeof data.entity_context === "object") ? data.entity_context : {};
-  const person = entityCtx.person_details || null;
-  const place = entityCtx.place_details || null;
+  const person = entityCtx.person_details || null, place = entityCtx.place_details || null;
   const showDict = Boolean(entityCtx.show_dictionary && data.definition);
   const dictionaryMatches = list(data.dictionary_matches).filter(i => i && typeof i.word === "string" && i.word.trim());
   const didYouMean = typeof data.did_you_mean === "string" ? data.did_you_mean.trim() : "";
 
-  let html = "";
-  if (didYouMean) {
-    const s = escapeSearchHtml(didYouMean);
-    html += `<div class="did-you-mean">Did you mean: <button type="button" class="search-query-action" data-search-query="${s}">${s}</button>?</div>`;
-  }
+  let html = didYouMean ? `<div class="did-you-mean">Did you mean: <button type="button" class="search-query-action" data-search-query="${escapeSearchHtml(didYouMean)}">${escapeSearchHtml(didYouMean)}</button>?</div>` : "";
+  html += `<div class="result-constituent-tabs"><button type="button" class="mini-pill active" data-constituent="all">All</button>${data.ai_summary ? '<button type="button" class="mini-pill" data-constituent="synthesis">Synthesis</button>' : ""}${person || place ? '<button type="button" class="mini-pill" data-constituent="entities">People & Places</button>' : ""}${showDict ? '<button type="button" class="mini-pill" data-constituent="dictionary">Dictionary</button>' : ""}${webResults.length || crawlerResults.length || wikipedia.length ? '<button type="button" class="mini-pill" data-constituent="sources">Sources</button>' : ""}${news.length ? '<button type="button" class="mini-pill" data-constituent="news">News</button>' : ""}</div>`;
 
-  html += `<div class="result-constituent-tabs">
-    <button type="button" class="mini-pill active" data-constituent="all">All</button>
-    ${data.ai_summary ? '<button type="button" class="mini-pill" data-constituent="synthesis">Synthesis</button>' : ""}
-    ${person || place ? '<button type="button" class="mini-pill" data-constituent="entities">People & Places</button>' : ""}
-    ${showDict ? '<button type="button" class="mini-pill" data-constituent="dictionary">Dictionary</button>' : ""}
-    ${webResults.length || crawlerResults.length || wikipedia.length ? '<button type="button" class="mini-pill" data-constituent="sources">Sources</button>' : ""}
-    ${news.length ? '<button type="button" class="mini-pill" data-constituent="news">News</button>' : ""}
-  </div>`;
-
-  if (person) {
-    html += `👤 Person Profile</div><h3>${escapeSearchHtml(person.name)}</h3><p>${escapeSearchHtml(person.summary)}</p>${person.url ? searchResultLink({ title: "Read full biography →", url: person.url }) : ""}</div>`;
-  }
-
-  if (place) {
-    html += `📍 Place & Location Details</div><div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;"><h3>${escapeSearchHtml(place.name)}</h3><button type="button" class="segment-action-btn" data-open-place-map="${escapeSearchHtml(place.name)}">Open Full Map</button></div><p>${escapeSearchHtml(place.summary)}</p><div id="inlineSearchPlaceMap" class="inline-result-map"></div></div>`;
-  }
-
-  if (data.ai_summary) {
-    html += `<div class="ai-summary-card" data-group="synthesis"><div class="ai-badge">🧠 LOMINII Synthesis</div><p>${escapeSearchHtml(data.ai_summary)}</p><div class="socratic-actions"><button type="button" class="mini-pill" data-search-query="Explain ${escapeSearchHtml(query)} simply">Explain Simply</button><button type="button" class="mini-pill" data-search-query="Deep technical analysis of ${escapeSearchHtml(query)}">Go Deeper</button><button type="button" class="mini-pill" data-search-query="Key facts and history of ${escapeSearchHtml(query)}">Background</button></div></div>`;
-  }
-
+  if (person) html += `👤 Person Profile</div><h3>${escapeSearchHtml(person.name)}</h3><p>${escapeSearchHtml(person.summary)}</p>${person.url ? searchResultLink({ title: "Read full biography →", url: person.url }) : ""}</div>`;
+  if (place) html += `📍 Place & Location Details</div><div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;"><h3>${escapeSearchHtml(place.name)}</h3><button type="button" class="segment-action-btn" data-open-place-map="${escapeSearchHtml(place.name)}">Open Full Map</button></div><p>${escapeSearchHtml(place.summary)}</p><div id="inlineSearchPlaceMap" class="inline-result-map"></div></div>`;
+  if (data.ai_summary) html += `<div class="ai-summary-card" data-group="synthesis"><div class="ai-badge">🧠 LOMINII Synthesis</div><p>${escapeSearchHtml(data.ai_summary)}</p><div class="socratic-actions"><button type="button" class="mini-pill" data-search-query="Explain ${escapeSearchHtml(query)} simply">Explain Simply</button><button type="button" class="mini-pill" data-search-query="Deep technical analysis of ${escapeSearchHtml(query)}">Go Deeper</button><button type="button" class="mini-pill" data-search-query="Career opportunities and skills in ${escapeSearchHtml(query)}">Career Angle</button></div></div>`;
   if (showDict) {
     html += `<div class="definition-card" data-group="dictionary"><div class="def-badge">📖 Dictionary Meaning</div>${data.dictionary?.word ? `<strong>${escapeSearchHtml(data.dictionary.word)}</strong> ` : ""}${data.dictionary?.part_of_speech ? `<em>(${escapeSearchHtml(data.dictionary.part_of_speech)})</em>` : ""}<p>${escapeSearchHtml(data.definition)}</p></div>`;
-    dictionaryMatches.slice(0, 2).forEach(item => {
-      const w = escapeSearchHtml(item.word.trim());
-      html += `<div class="source-item" data-group="dictionary"><button type="button" class="search-query-action dict-match" data-search-query="define ${w}">${w}</button>${item.definition ? `<p>${escapeSearchHtml(item.definition)}</p>` : ""}</div>`;
-    });
+    dictionaryMatches.slice(0, 2).forEach(item => { const w = escapeSearchHtml(item.word.trim()); html += `<div class="source-item" data-group="dictionary"><button type="button" class="search-query-action dict-match" data-search-query="define ${w}">${w}</button>${item.definition ? `<p>${escapeSearchHtml(item.definition)}</p>` : ""}</div>`; });
   }
-
-  if (wikipedia.length > 0) {
-    html += '<div data-group="sources"><h4 style="margin:1rem 0 0.5rem;">📚 Knowledge Base</h4>' + wikipedia.map(i => `<div class="source-item">${searchResultLink(i)}${i.extract ? `<p>${escapeSearchHtml(i.extract)}</p>` : ""}</div>`).join("") + "</div>";
-  }
-
+  if (wikipedia.length) html += '<div data-group="sources"><h4 style="margin:1rem 0 0.5rem;">📚 Knowledge Base</h4>' + wikipedia.map(i => `<div class="source-item">${searchResultLink(i)}${i.extract ? `<p>${escapeSearchHtml(i.extract)}</p>` : ""}</div>`).join("") + "</div>";
   const combinedWeb = [...crawlerResults, ...webResults];
-  if (combinedWeb.length > 0) {
-    html += '<div data-group="sources"><h4 style="margin:1rem 0 0.5rem;">🌐 Deep Web Results</h4>' + combinedWeb.map(i => `<div class="source-item">${searchResultLink(i)}${i.snippet ? `<p>${escapeSearchHtml(i.snippet)}</p>` : ""}</div>`).join("") + "</div>";
-  }
-
-  if (news.length > 0) {
-    html += '<div data-group="news"><h4 style="margin:1rem 0 0.5rem;">📰 News</h4>' + news.map(n => `<div class="news-item">📌 ${searchResultLink(n)}</div>`).join("") + "</div>";
-  }
-
-  if (related.length > 0) {
-    html += '<div data-group="synthesis"><h4 style="margin:1rem 0 0.5rem;">🤔 Continue Exploring</h4>' + related.map(q => `<button type="button" class="related-q search-query-action" data-search-query="${escapeSearchHtml(q)}" style="display:block;width:100%;text-align:left;margin-bottom:0.4rem;">${escapeSearchHtml(q)}</button>`).join("") + "</div>";
-  }
+  if (combinedWeb.length) html += '<div data-group="sources"><h4 style="margin:1rem 0 0.5rem;">🌐 Deep Web Results</h4>' + combinedWeb.map(i => `<div class="source-item">${searchResultLink(i)}${i.snippet ? `<p>${escapeSearchHtml(i.snippet)}</p>` : ""}</div>`).join("") + "</div>";
+  if (news.length) html += '<div data-group="news"><h4 style="margin:1rem 0 0.5rem;">📰 News</h4>' + news.map(n => `<div class="news-item">📌 ${searchResultLink(n)}</div>`).join("") + "</div>";
+  if (related.length) html += '<div data-group="synthesis"><h4 style="margin:1rem 0 0.5rem;">🤔 Continue Exploring</h4>' + related.map(q => `<button type="button" class="related-q search-query-action" data-search-query="${escapeSearchHtml(q)}" style="display:block;width:100%;text-align:left;margin-bottom:0.4rem;">${escapeSearchHtml(q)}</button>`).join("") + "</div>";
 
   resultsDiv.innerHTML = html || `<div class="no-results">No results found for “${escapeSearchHtml(query)}”.</div>`;
-
-  resultsDiv.querySelectorAll("[data-constituent]").forEach(tab => {
-    tab.addEventListener("click", () => {
-      resultsDiv.querySelectorAll("[data-constituent]").forEach(t => t.classList.remove("active"));
-      tab.classList.add("active");
-      const target = tab.dataset.constituent;
-      resultsDiv.querySelectorAll("[data-group]").forEach(el => { el.style.display = (target === "all" || el.dataset.group === target) ? "" : "none"; });
-    });
-  });
-
-  resultsDiv.querySelectorAll("[data-search-query]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      const inp = document.getElementById("searchInput");
-      if (!inp) return;
-      LominiiTelemetry.track("tap", { topic: btn.dataset.searchQuery });
-      inp.value = btn.dataset.searchQuery || "";
-      performSearch();
-    });
-  });
-
-  if (place && typeof L !== "undefined" && document.getElementById("inlineSearchPlaceMap")) {
-    _geocodeAndRenderMap("inlineSearchPlaceMap", place.name, 11);
-  }
-
-  resultsDiv.querySelector("[data-open-place-map]")?.addEventListener("click", e => {
-    const pName = e.currentTarget.dataset.openPlaceMap;
-    switchToWorkspace("map");
-    setTimeout(() => { const mInp = document.getElementById("mapPlaceInput"); if (mInp) { mInp.value = pName; document.getElementById("btnMapPlaceSearch")?.click(); } }, 200);
-  });
+  resultsDiv.querySelectorAll("[data-constituent]").forEach(tab => tab.addEventListener("click", () => { resultsDiv.querySelectorAll("[data-constituent]").forEach(t => t.classList.remove("active")); tab.classList.add("active"); const target = tab.dataset.constituent; resultsDiv.querySelectorAll("[data-group]").forEach(el => { el.style.display = (target === "all" || el.dataset.group === target) ? "" : "none"; }); }));
+  resultsDiv.querySelectorAll("[data-search-query]").forEach(btn => btn.addEventListener("click", () => { LominiiTelemetry.track("tap", { topic: btn.dataset.searchQuery }); performSearch(btn.dataset.searchQuery || ""); }));
+  if (place && typeof L !== "undefined" && document.getElementById("inlineSearchPlaceMap")) _geocodeAndRenderMap("inlineSearchPlaceMap", place.name, 11);
+  resultsDiv.querySelector("[data-open-place-map]")?.addEventListener("click", e => { const pName = e.currentTarget.dataset.openPlaceMap; if (typeof switchToWorkspace === "function") switchToWorkspace("map"); setTimeout(() => { const mInp = document.getElementById("mapPlaceInput"); if (mInp) { mInp.value = pName; document.getElementById("btnMapPlaceSearch")?.click(); } }, 200); });
 }
 
-async function _geocodeAndRenderMap(elementId, placeQuery, zoom = 12) {
-  try {
-    const res = await fetch(`https://openstreetmap.org{encodeURIComponent(placeQuery)}`);
-    const items = await res.json();
-    if (!items || !items.length) return null;
-    const lat = parseFloat(items[0].lat), lon = parseFloat(items[0].lon);
-    const el = document.getElementById(elementId);
-    if (!el || typeof L === "undefined") return { lat, lon, display: items[0].display_name };
-    el.innerHTML = "";
-    if (el._leafletMap) el._leafletMap.remove();
-    const map = L.map(elementId).setView([lat, lon], zoom);
-    el._leafletMap = map;
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(map);
-    L.marker([lat, lon]).addTo(map).bindPopup(escapeSearchHtml(items[0].display_name)).openPopup();
-    return { lat, lon, display: items[0].display_name };
-  } catch (_) { return null; }
-}
-
-async function performSearch() {
-  const input = document.getElementById("searchInput"), resultsDiv = document.getElementById("searchResults");
-  if (!input || !resultsDiv) return;
-  const rawQuery = input.value.replace(/\s+/g, " ").trim();
-  if (!rawQuery || searchBlockedUntil > Date.now()) return;
+async function performSearch(overrideQuery = null) {
+  const homeInp = document.getElementById("searchInput"), resInp = document.getElementById("resultsSearchInput"), resultsDiv = document.getElementById("searchResults");
+  const rawQuery = (overrideQuery != null ? String(overrideQuery) : (homeInp?.value || resInp?.value || "")).replace(/\s+/g, " ").trim();
+  if (!rawQuery || !resultsDiv || searchBlockedUntil > Date.now()) return;
+  if (homeInp) homeInp.value = rawQuery;
+  if (resInp) resInp.value = rawQuery;
+  if (typeof switchToWorkspace === "function") switchToWorkspace("results");
   const sequence = ++searchSequence;
   if (searchController) searchController.abort();
   const controller = new AbortController();
@@ -229,12 +151,12 @@ async function performSearch() {
   resultsDiv.innerHTML = '<div class="loading-pulse" role="status">✨ LOMINII is researching…</div>';
   try {
     const payload = { q: rawQuery, mode: currentSearchMode };
-    const language = searchLanguageFor(input);
+    const language = searchLanguageFor(homeInp || resInp);
     if (language) payload.language = language;
     const response = await apiFetch("/api/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload), signal: controller.signal });
     const data = await response.json();
     if (sequence === searchSequence) renderSearchResults(resultsDiv, rawQuery, data);
-  } catch (err) {
+  } catch (_) {
     if (sequence === searchSequence) showSearchError(resultsDiv, "Could not complete search right now. Please try again.", true);
   } finally {
     clearTimeout(timer);
@@ -242,53 +164,98 @@ async function performSearch() {
   }
 }
 
-async function loadSensibleNews(category = "general") {
-  const list = document.getElementById("newsList"), badge = document.getElementById("masteryBadge");
+async function _geocodeAndRenderMap(elementId, placeQuery, zoom = 13) {
+  try {
+    const nominatimUrl = "https://openstreetmap.org" + encodeURIComponent(placeQuery);
+    const res = await fetch(nominatimUrl, { headers: { "Accept": "application/json" } });
+    const items = await res.json();
+    if (!items || !items.length) return null;
+    const lat = parseFloat(items[0].lat), lon = parseFloat(items[0].lon);
+    const displayName = items[0].display_name || placeQuery;
+    const el = document.getElementById(elementId);
+    if (!el || typeof L === "undefined") return { lat, lon, display: displayName };
+    el.innerHTML = "";
+    if (el._leafletMap) el._leafletMap.remove();
+    const map = L.map(elementId).setView([lat, lon], zoom);
+    el._leafletMap = map;
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+    L.marker([lat, lon]).addTo(map).bindPopup(escapeSearchHtml(displayName)).openPopup();
+    setTimeout(() => map.invalidateSize(), 120);
+    return { lat, lon, display: displayName };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function _reverseGeocodeOSM(lat, lon) {
+  try {
+    const url = `https://openstreetmap.org{encodeURIComponent(lat)}&lon=${encodeURIComponent(lon)}`;
+    const data = await (await fetch(url, { headers: { "Accept": "application/json" } })).json();
+    return data.display_name || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  } catch (_) {
+    return `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+  }
+}
+
+async function loadNewsBucket(category, targetId) {
+  const list = document.getElementById(targetId), badge = document.getElementById("masteryBadge");
   if (!list) return;
   try {
-    const nw = await apiFetch(`/api/news?category=${encodeURIComponent(category)}`);
-    const data = await nw.json();
+    const data = await (await apiFetch("/api/news?category=" + encodeURIComponent(category))).json();
     if (badge && data.mastery_level) badge.textContent = data.mastery_level.replace("_", " ");
     list.innerHTML = (data.articles && data.articles.length)
-      ? data.articles.slice(0, 4).map(a => `<div class="news-headline" style="padding:0.55rem 0;border-bottom:1px solid rgba(148,163,184,0.16);"><div>📌 ${searchResultLink(a)}</div>${a.context_note ? `<span class="news-context-tag">✨ ${escapeSearchHtml(a.context_note)}</span>` : ""}</div>`).join("")
-      : "No news briefings cached yet.";
-  } catch (_) { list.innerHTML = "News unavailable right now."; }
+      ? data.articles.slice(0, 4).map(a => `<div class="news-headline" style="padding:0.5rem 0;border-bottom:1px solid rgba(148,163,184,0.16);"><div>📌 ${searchResultLink(a)}</div>${a.context_note ? `<span class="news-context-tag">✨ ${escapeSearchHtml(a.context_note)}</span>` : ""}</div>`).join("")
+      : "No briefings available yet.";
+  } catch (_) { list.innerHTML = "Feed unavailable right now."; }
 }
 
 async function loadHomeCards() {
+  loadNewsBucket("hot", "hotNewsList");
+  loadNewsBucket("general", "newsList");
   try {
-    const tr = await apiFetch("/api/trending");
-    const trends = await tr.json();
-    const list = document.getElementById("trendingList");
-    if (list) {
-      list.innerHTML = (trends && trends.length) ? trends.map(term => `<button type="button" class="trend-chip" data-trend-term="${escapeSearchHtml(term)}">${escapeSearchHtml(term)}</button>`).join(" ") : "Start searching to build your adaptive topic graph.";
-      list.querySelectorAll("[data-trend-term]").forEach(btn => btn.addEventListener("click", () => { const i = document.getElementById("searchInput"); if (i) { i.value = btn.dataset.trendTerm; performSearch(); } }));
-    }
+    const trends = await (await apiFetch("/api/trending")).json();
+    const tList = document.getElementById("trendingList");
+    if (tList && Array.isArray(trends)) tList.innerHTML = trends.slice(0, 4).map(t => `<button type="button" class="trend-chip" data-q="${escapeSearchHtml(t)}">${escapeSearchHtml(t)}</button>`).join("");
   } catch (_) {}
-  loadSensibleNews("general");
-  if ("geolocation" in navigator && document.getElementById("prayerList")) {
-    navigator.geolocation.getCurrentPosition(async pos => {
-      try {
-        const resp = await fetch(`https://aladhan.com{pos.coords.latitude}&longitude=${pos.coords.longitude}&method=2`);
-        const t = (await resp.json()).data.timings;
-        document.getElementById("prayerList").innerHTML = `🕌 Fajr ${t.Fajr} · Dhuhr ${t.Dhuhr} · Asr ${t.Asr} · Maghrib ${t.Maghrib} · Isha ${t.Isha}`;
-      } catch (_) {}
-    }, () => { document.getElementById("prayerList").textContent = "Enable location for local prayer times."; });
-  }
+  try {
+    const ins = await (await apiFetch("/api/home/insights")).json();
+    const cDiv = document.getElementById("careerList"), dDiv = document.getElementById("doYouKnowList"), vDiv = document.getElementById("homeVideoList");
+    if (cDiv && ins.career) cDiv.innerHTML = ins.career.map(c => `<div style="padding:0.55rem 0;border-bottom:1px solid rgba(148,163,184,0.16);"><strong>${escapeSearchHtml(c.title)}</strong><p class="segment-subtext" style="margin:0.25rem 0;">${escapeSearchHtml(c.summary)}</p><button type="button" class="mini-pill" data-q="${escapeSearchHtml(c.query)}">Explore Path →</button></div>`).join("");
+    if (dDiv && ins.do_you_know) dDiv.innerHTML = ins.do_you_know.map(d => `<div style="padding:0.55rem 0;border-bottom:1px solid rgba(148,163,184,0.16);"><p style="margin:0 0 0.35rem;font-size:0.86rem;">${escapeSearchHtml(d.fact)}</p><button type="button" class="mini-pill" data-q="${escapeSearchHtml(d.query)}">Learn More</button></div>`).join("");
+    if (vDiv && ins.videos) vDiv.innerHTML = ins.videos.map(v => `<div class="video-tile" data-q="${escapeSearchHtml(v.query)}"><div class="video-thumb"><span>▶</span></div><div><strong style="display:block;font-size:0.86rem;">${escapeSearchHtml(v.title)}</strong><small class="segment-subtext">${escapeSearchHtml(v.tag)}</small></div></div>`).join("");
+    document.querySelectorAll("#homeCards [data-q]").forEach(el => el.addEventListener("click", () => performSearch(el.dataset.q)));
+  } catch (_) {}
 }
+
+window.initResearchLearnStudio = function () {
+  const out = document.getElementById("studioOutput");
+  if (!out || out.dataset.loaded) return;
+  out.dataset.loaded = "1";
+  out.innerHTML = `<div class="segment-container tone-career"><h3>🎓 Guided Study &amp; Career Tracks</h3><p class="segment-subtext">Pick a track to synthesize key concepts, career skills, and deep references.</p><button type="button" class="trend-chip" data-studio-q="Artificial Intelligence Engineering Roadmap">AI Engineering</button><button type="button" class="trend-chip" data-studio-q="Renewable Energy and Power Systems in Nigeria">Clean Energy</button><button type="button" class="trend-chip" data-studio-q="Full-Stack Software Architecture">Software Systems</button></div><div class="segment-container tone-dyk"><h3>🔬 Deep Research Synthesis</h3><p class="segment-subtext">Enter any question above to run multi-source research across crawled web pages, encyclopedias, and news.</p></div>`;
+  out.querySelectorAll("[data-studio-q]").forEach(b => b.addEventListener("click", () => performSearch(b.dataset.studioQ)));
+};
 
 window.initFullMapWorkspace = function () {
   const mapEl = document.getElementById("fullInteractiveMap"), summary = document.getElementById("mapCoordSummary"), regionsDiv = document.getElementById("mapNearbyRegions");
   if (!mapEl || typeof L === "undefined") return;
-  const renderAt = async (lat, lon, label) => {
+  const renderAt = async (lat, lon, fallbackLabel) => {
     if (mapEl._leafletMap) mapEl._leafletMap.remove();
     const map = L.map("fullInteractiveMap").setView([lat, lon], 13);
     mapEl._leafletMap = map;
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "&copy; OpenStreetMap" }).addTo(map);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap contributors"
+    }).addTo(map);
+    const resolvedName = await _reverseGeocodeOSM(lat, lon);
+    const label = resolvedName || fallbackLabel;
     L.marker([lat, lon]).addTo(map).bindPopup(escapeSearchHtml(label)).openPopup();
+    setTimeout(() => map.invalidateSize(), 120);
     if (summary) summary.textContent = `${label} (${lat.toFixed(4)}, ${lon.toFixed(4)})`;
     try {
-      const info = await (await apiFetch(`/api/places/nearby?lat=${lat}&lon=${lon}`)).json();
+      const info = await (await apiFetch("/api/places/nearby?lat=" + lat + "&lon=" + lon)).json();
       if (regionsDiv && info.regions) {
         regionsDiv.innerHTML = info.regions.map(reg => `<button type="button" class="trend-chip" data-map-region="${escapeSearchHtml(reg.name)}">📍 ${escapeSearchHtml(reg.name)}</button>`).join(" ");
         regionsDiv.querySelectorAll("[data-map-region]").forEach(b => b.addEventListener("click", () => { const i = document.getElementById("mapPlaceInput"); if (i) { i.value = b.dataset.mapRegion + ", Nigeria"; document.getElementById("btnMapPlaceSearch")?.click(); } }));
@@ -299,51 +266,70 @@ window.initFullMapWorkspace = function () {
   else renderAt(4.8156, 7.0498, "Port Harcourt, Nigeria");
 };
 
-let _vaultFiles = [];
-function _classifyFile(file) {
-  const t = (file.type || "").toLowerCase(), n = (file.name || "").toLowerCase();
+let _vaultEntries = [];
+function _classifyVaultItem(name, type, isDir = false) {
+  if (isDir) return "folder";
+  const t = (type || "").toLowerCase(), n = (name || "").toLowerCase();
   if (t.startsWith("image/") || /\.(png|jpg|jpeg|gif|webp|svg)$/.test(n)) return "image";
   if (t.startsWith("video/") || t.startsWith("audio/") || /\.(mp4|mkv|webm|mp3|wav|m4a|ogg)$/.test(n)) return "media";
   return "document";
+}
+async function _scanDirectoryRecursive(dirHandle, prefix = "", depth = 0) {
+  if (depth > 3) return;
+  for await (const [name, handle] of dirHandle.entries()) {
+    const fullPath = prefix ? `${prefix}/${name}` : name;
+    if (handle.kind === "directory") { _vaultEntries.push({ name, size: 0, kind: "folder", path: prefix || "Phone Storage", handle }); await _scanDirectoryRecursive(handle, fullPath, depth + 1); }
+    else if (handle.kind === "file") { const f = await handle.getFile(); _vaultEntries.push({ name, size: f.size, kind: _classifyVaultItem(name, f.type), path: prefix || dirHandle.name, handle }); }
+  }
 }
 function _renderVaultFiles() {
   const listEl = document.getElementById("vaultFileList");
   if (!listEl) return;
   const activeType = document.querySelector("[data-vault-type].active")?.dataset.vaultType || "all";
   const term = (document.getElementById("vaultSearchInput")?.value || "").trim().toLowerCase();
-  document.getElementById("countAll").textContent = String(_vaultFiles.length);
-  document.getElementById("countDoc").textContent = String(_vaultFiles.filter(f => f.kind === "document").length);
-  document.getElementById("countMedia").textContent = String(_vaultFiles.filter(f => f.kind === "media").length);
-  document.getElementById("countImg").textContent = String(_vaultFiles.filter(f => f.kind === "image").length);
-  const filtered = _vaultFiles.filter(f => (activeType === "all" || f.kind === activeType) && (!term || f.name.toLowerCase().includes(term)));
-  if (!filtered.length) { listEl.innerHTML = '<div class="placeholder">Tap <strong>Open Phone Directory</strong> or <strong>Select Files / Folder</strong> above to browse local files.</div>'; return; }
-  listEl.innerHTML = filtered.slice(0, 120).map((f, idx) => `<div class="vault-file-card" data-vault-idx="${idx}"><div style="min-width:0;overflow:hidden;"><strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.kind === "image" ? "🖼️" : f.kind === "media" ? "🎬" : "📄"} ${escapeSearchHtml(f.name)}</strong><small style="color:var(--text-secondary);">${Math.max(1, Math.round((f.size || 0) / 1024))} KB • ${escapeSearchHtml(f.path || "Phone Storage")}</small></div><span class="mini-pill">Open</span></div>`).join("");
+  document.getElementById("countAll").textContent = String(_vaultEntries.length);
+  document.getElementById("countFolders").textContent = String(_vaultEntries.filter(f => f.kind === "folder").length);
+  document.getElementById("countDoc").textContent = String(_vaultEntries.filter(f => f.kind === "document").length);
+  document.getElementById("countMedia").textContent = String(_vaultEntries.filter(f => f.kind === "media").length);
+  document.getElementById("countImg").textContent = String(_vaultEntries.filter(f => f.kind === "image").length);
+  const filtered = _vaultEntries.filter(f => (activeType === "all" || f.kind === activeType) && (!term || f.name.toLowerCase().includes(term)));
+  if (!filtered.length) { listEl.innerHTML = '<div class="placeholder">No matching items in this folder view.</div>'; return; }
+  listEl.innerHTML = filtered.slice(0, 150).map((f, idx) => `<div class="vault-file-card" data-vault-idx="${idx}"><div style="min-width:0;overflow:hidden;"><strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.kind === "folder" ? "📁" : f.kind === "image" ? "🖼️" : f.kind === "media" ? "🎬" : "📄"} ${escapeSearchHtml(f.name)}</strong><small style="color:var(--text-secondary);">${f.kind === "folder" ? "Directory" : Math.max(1, Math.round((f.size || 0) / 1024)) + " KB"} • ${escapeSearchHtml(f.path)}</small></div><span class="mini-pill">${f.kind === "folder" ? "Browse" : "Open"}</span></div>`).join("");
   listEl.querySelectorAll("[data-vault-idx]").forEach(card => card.addEventListener("click", async () => {
     const item = filtered[Number(card.dataset.vaultIdx)], pane = document.getElementById("vaultPreviewPane");
-    const fileObj = item?.handle ? await item.handle.getFile() : item?.file;
-    if (!fileObj || !pane) return;
+    if (!item || !pane) return;
+    if (item.kind === "folder" && item.handle) { _vaultEntries = []; await _scanDirectoryRecursive(item.handle, item.name, 0); _renderVaultFiles(); return; }
+    const fileObj = item.handle ? await item.handle.getFile() : item.file;
+    if (!fileObj) return;
     const url = URL.createObjectURL(fileObj);
     pane.style.display = "block";
     const hdr = `<div style="display:flex;justify-content:space-between;margin-bottom:0.5rem;"><strong>${escapeSearchHtml(item.name)}</strong><button type="button" class="mini-pill" onclick="this.closest('#vaultPreviewPane').style.display='none'">Close</button></div>`;
     if (item.kind === "image") pane.innerHTML = hdr + `<img src="${url}" style="max-width:100%;max-height:320px;border-radius:12px;">`;
     else if (item.kind === "media") pane.innerHTML = hdr + ((fileObj.type || "").startsWith("audio/") ? `<audio controls src="${url}" style="width:100%;"></audio>` : `<video controls src="${url}" style="width:100%;max-height:320px;border-radius:12px;"></video>`);
-    else pane.innerHTML = hdr + `<a href="${url}" download="${escapeSearchHtml(item.name)}" class="mini-pill">Download / Open</a><pre style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:0.82rem;color:#cbd5e1;margin-top:0.5rem;">${escapeSearchHtml((await fileObj.text().catch(() => "")).slice(0, 4000) || "File ready.")}</pre>`;
+    else pane.innerHTML = hdr + `<a href="${url}" download="${escapeSearchHtml(item.name)}" class="mini-pill">Open / Download</a><pre style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:0.82rem;color:#cbd5e1;margin-top:0.5rem;">${escapeSearchHtml((await fileObj.text().catch(() => "")).slice(0, 4000) || "File ready.")}</pre>`;
   }));
 }
 window.initDeviceVaultWorkspace = function () {
-  if (window._vaultInitialFilter) { document.querySelectorAll("[data-vault-type]").forEach(b => b.classList.toggle("active", b.dataset.vaultType === window._vaultInitialFilter)); window._vaultInitialFilter = null; }
-  _renderVaultFiles();
+  const promptCard = document.getElementById("vaultPermissionPrompt"), body = document.getElementById("vaultExplorerBody");
+  if (_vaultEntries.length && promptCard && body) { promptCard.style.display = "none"; body.style.display = "block"; _renderVaultFiles(); }
 };
 document.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("btnSearch")?.addEventListener("click", performSearch);
-  const searchInput = document.getElementById("searchInput");
-  if (searchInput) { searchInput.maxLength = SEARCH_MAX_QUERY; searchInput.addEventListener("keypress", e => { if (e.key === "Enter" && !e.isComposing) performSearch(); }); }
+  document.getElementById("btnSearch")?.addEventListener("click", () => performSearch());
+  document.getElementById("btnResultsSearch")?.addEventListener("click", () => performSearch(document.getElementById("resultsSearchInput")?.value));
+  document.getElementById("btnStudioExplore")?.addEventListener("click", () => performSearch(document.getElementById("studioTopicInput")?.value));
+  ["searchInput", "resultsSearchInput", "studioTopicInput"].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener("keypress", e => { if (e.key === "Enter" && !e.isComposing) performSearch(el.value); }); });
   document.querySelectorAll("[data-search-mode]").forEach(p => p.addEventListener("click", () => { document.querySelectorAll("[data-search-mode]").forEach(x => x.classList.remove("active")); p.classList.add("active"); currentSearchMode = p.dataset.searchMode || "all"; LominiiTelemetry.track("mode_switch", { topic: currentSearchMode }); }));
-  document.querySelectorAll("[data-news-cat]").forEach(p => p.addEventListener("click", () => { document.querySelectorAll("[data-news-cat]").forEach(x => x.classList.remove("active")); p.classList.add("active"); loadSensibleNews(p.dataset.newsCat || "general"); }));
-  document.querySelectorAll("[data-video-query]").forEach(t => t.addEventListener("click", () => { const i = document.getElementById("searchInput"); if (i && t.dataset.videoQuery) { i.value = t.dataset.videoQuery; performSearch(); window.scrollTo({ top: 0, behavior: "smooth" }); } }));
+  document.querySelectorAll("[data-news-cat]").forEach(p => p.addEventListener("click", () => { document.querySelectorAll("[data-news-cat]").forEach(x => x.classList.remove("active")); p.classList.add("active"); loadNewsBucket(p.dataset.newsCat || "general", "newsList"); }));
   document.getElementById("btnMapPlaceSearch")?.addEventListener("click", async () => { const q = (document.getElementById("mapPlaceInput")?.value || "").trim(); if (!q) return; const hit = await _geocodeAndRenderMap("fullInteractiveMap", q, 13); const s = document.getElementById("mapCoordSummary"); if (s && hit) s.textContent = `${hit.display} (${hit.lat.toFixed(4)}, ${hit.lon.toFixed(4)})`; });
-  document.getElementById("btnPickDirectory")?.addEventListener("click", async () => { if (typeof window.showDirectoryPicker === "function") { try { const dir = await window.showDirectoryPicker(), out = []; for await (const [name, h] of dir.entries()) { if (h.kind === "file") { const f = await h.getFile(); out.push({ name, size: f.size, kind: _classifyFile(f), path: dir.name, handle: h }); } } _vaultFiles = out; _renderVaultFiles(); return; } catch (_) {} } document.getElementById("fallbackFolderInput")?.click(); });
-  document.getElementById("fallbackFolderInput")?.addEventListener("change", e => { _vaultFiles = Array.from(e.target.files || []).map(f => ({ name: f.name, size: f.size, kind: _classifyFile(f), path: f.webkitRelativePath || "Device Storage", file: f })); _renderVaultFiles(); });
+  document.getElementById("btnGrantFolderAccess")?.addEventListener("click", async () => {
+    if (typeof window.showDirectoryPicker === "function") { try { const dir = await window.showDirectoryPicker(); _vaultEntries = []; await _scanDirectoryRecursive(dir, dir.name, 0); document.getElementById("vaultPermissionPrompt").style.display = "none"; document.getElementById("vaultExplorerBody").style.display = "block"; _renderVaultFiles(); return; } catch (_) {} }
+    document.getElementById("fallbackFolderInput")?.click();
+  });
+  document.getElementById("fallbackFolderInput")?.addEventListener("change", e => {
+    const files = Array.from(e.target.files || []), folders = new Set(); _vaultEntries = [];
+    files.forEach(f => { const rel = f.webkitRelativePath || "", folder = rel.includes("/") ? rel.split("/")[0] : "Phone Storage"; if (!folders.has(folder)) { folders.add(folder); _vaultEntries.push({ name: folder, size: 0, kind: "folder", path: "Device Memory" }); } _vaultEntries.push({ name: f.name, size: f.size, kind: _classifyVaultItem(f.name, f.type), path: folder, file: f }); });
+    document.getElementById("vaultPermissionPrompt").style.display = "none"; document.getElementById("vaultExplorerBody").style.display = "block"; _renderVaultFiles();
+  });
   document.querySelectorAll("[data-vault-type]").forEach(b => b.addEventListener("click", () => { document.querySelectorAll("[data-vault-type]").forEach(x => x.classList.remove("active")); b.classList.add("active"); _renderVaultFiles(); }));
   document.getElementById("vaultSearchInput")?.addEventListener("input", _renderVaultFiles);
 });

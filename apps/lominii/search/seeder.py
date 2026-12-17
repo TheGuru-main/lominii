@@ -23,7 +23,7 @@ from lominii_platform.models.search import (
     NewsArticle,
     Search,
 )
-from lominii_platform.tokenizer.tokenizer import ALPHABETS, normalize_lang
+from lominii_platform.alphabets import ALPHABETS, normalize_lang
 from apps.lominii.search import router as search_router
 
 DICT_API_LANGUAGES = {"en", "fr", "de", "es", "pt", "it", "ru", "ar", "hi", "ja", "ko", "tr"}
@@ -204,6 +204,36 @@ async def _fetch_wiktionary_or_wiki(client: httpx.AsyncClient, lang: str, word: 
         return "error", None
     return "miss", None
 
+
+async def _fetch_datamuse_entry(client: httpx.AsyncClient, word: str):
+    url = f"https://datamuse.com{quote(word, safe='')}&md=dp&max=1"
+    try:
+        resp = await client.get(url)
+        if resp.status_code != 200:
+            return "miss", None
+        items = resp.json()
+        if not isinstance(items, list) or not items:
+            return "miss", None
+        top = items[0]
+        defs = top.get("defs") or []
+        if not defs:
+            return "miss", None
+        parts = str(defs[0]).split("\t", 1)
+        pos = parts[0] if len(parts) == 2 else ""
+        defn = parts[1].strip() if len(parts) == 2 else parts[0].strip()
+        if not defn:
+            return "miss", None
+        return "ok", {
+            "word": word,
+            "definition": defn[:1000],
+            "phonetic": "",
+            "part_of_speech": pos,
+            "source": "datamuse.com",
+            "source_url": f"https://datamuse.com{quote(word, safe='')}&md=d",
+        }
+    except Exception:
+        return "error", None
+
 async def fetch_entry(client: httpx.AsyncClient, lang: str, word: str):
     if lang in DICT_API_LANGUAGES:
         url = f"https://dictionaryapi.dev{lang}/{quote(word, safe='')}"
@@ -221,6 +251,10 @@ async def fetch_entry(client: httpx.AsyncClient, lang: str, word: str):
                     return "ok", {"word": word, "definition": definition, "phonetic": details.get("phonetic") or "", "part_of_speech": details.get("part_of_speech") or "", "source": "dictionaryapi.dev", "source_url": source_url}
         except Exception:
             pass
+    if lang == "en":
+        st, ent = await _fetch_datamuse_entry(client, word)
+        if st == "ok":
+            return st, ent
     return await _fetch_wiktionary_or_wiki(client, lang, word)
 
 async def persist_batch(lang: str, found: list, missed: list) -> int:

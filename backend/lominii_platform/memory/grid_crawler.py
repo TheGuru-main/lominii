@@ -133,10 +133,8 @@ from lominii_platform.memory.keyboard import (
 # TOKENIZER
 # ============================================================================
 
-from lominii_platform.tokenizer import (
-    tokenize,
-    normalize_lang,
-)
+from lominii_platform.alphabets import normalize_lang
+from lominii_platform.keymaps.keyboard import tokenize
 
 
 # ============================================================================

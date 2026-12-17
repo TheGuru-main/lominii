@@ -1008,6 +1008,20 @@ async def _fetch_and_index_web_results(
                 "snippet": _snippet(page["content"], str(item.get("title") or ""), 260),
                 "source": "LOMINII HTTP fetch",
             })
+            # Also crawl attached outbound links on fetched posts (bounded to 2 per page)
+            for sub_url in (page.get("links") or [])[:2]:
+                if sub_url and sub_url not in seen_urls and sub_url.startswith(("http://", "https://")):
+                    seen_urls.add(sub_url)
+                    sub_page = await fetch_public_page(sub_url)
+                    if sub_page and sub_page.get("content"):
+                        await ingest.ingest_page(
+                            db=db,
+                            url=sub_page["url"],
+                            title=sub_page.get("title") or sub_url,
+                            content=sub_page["content"],
+                            out_links=sub_page.get("links") or [],
+                            language=lang or "en",
+                        )
         except Exception as exc:
             print(f"LOMINII page persistence failed: {exc}")
             await db.rollback()
@@ -1747,7 +1761,8 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
         "definition": definition, "dictionary": dictionary, "news": news_articles,
         "wikipedia": wiki_articles, "web_results": web_results, "crawler_results": crawler_results,
         "ai_summary": ai_summary, "did_you_mean": did_you_mean, "suggestions": suggestions, "dictionary_matches": dictionary_matches,
-        "related_questions": [],
+        "related_questions": await _datamuse_related(norm_query),
+        "entity_context": _classify_search_entities(query, wiki_articles, definition),
         "gsg_cell": gsg_data,
         "source_status": {"dictionary": bool(definition), "news": bool(news_articles),
             "wikipedia": bool(wiki_articles), "web": bool(web_results), "crawler": bool(crawler_results)},
@@ -1790,6 +1805,17 @@ async def memory_grid_sync(limit: int = 500, db: AsyncSession = Depends(get_db))
     stats = await ingest.tokenization_bot.sync_from_db(db, limit=limit)
     return {"ok": True, **stats}
 
+
+
+async def _datamuse_related(query: str) -> list[str]:
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(4.0, connect=2.0)) as c:
+            r = await c.get(f"https://datamuse.com{quote(query, safe='')}&max=5")
+            if r.status_code == 200:
+                return [f"What is {item['word']}?" for item in r.json() if isinstance(item, dict) and item.get("word")][:5]
+    except Exception:
+        pass
+    return []
 
 def _classify_search_entities(query: str, wiki_items: list, dict_def: str | None) -> dict:
     """Extract structured People, Place, and conditional Dictionary context when relevant."""

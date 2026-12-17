@@ -290,3 +290,113 @@ def build_graph(crawled_pages: list[dict]) -> dict:
         )
 
     return graph
+
+import asyncio
+from collections import deque
+from datetime import datetime, timedelta
+
+DAILY_RECRAWL_HOURS = 24
+CACHE_PURGE_DAYS = 14
+
+def _extract_title_and_text(html_doc: str) -> tuple[str, str]:
+    title_m = re.search(r"<title[^>]*>(.*?)</title>", html_doc or "", flags=re.IGNORECASE | re.DOTALL)
+    title = re.sub(r"\s+", " ", title_m.group(1)).strip() if title_m else ""
+    cleaned = re.sub(r"<(script|style|nav|footer|header|noscript)[^>]*>.*?</\1>", " ", html_doc or "", flags=re.IGNORECASE | re.DOTALL)
+    text_only = re.sub(r"<[^>]+>", " ", cleaned)
+    text_only = re.sub(r"\s+", " ", text_only).strip()
+    return title[:300], text_only[:40000]
+
+async def _collect_external_urls_and_prune_cache(db) -> list[str]:
+    from sqlalchemy import delete, select
+    from lominii_platform.models.crawler import CrawlerPage
+    from lominii_platform.models.search import NewsArticle, NewsCache, SearchCache
+
+    urls: list[str] = []
+    daily_cutoff = datetime.utcnow() - timedelta(hours=DAILY_RECRAWL_HOURS)
+    cache_cutoff = datetime.utcnow() - timedelta(days=CACHE_PURGE_DAYS)
+
+    # 1. Delete stale cache entries older than 2 weeks (14 days) so fresh data replaces them
+    await db.execute(delete(SearchCache).where(SearchCache.cached_at < cache_cutoff))
+    await db.execute(delete(NewsCache).where(NewsCache.cached_at < cache_cutoff))
+
+    # 2. Daily recrawl of already-indexed pages older than 24h
+    for u in (await db.execute(select(CrawlerPage.url).where(CrawlerPage.last_crawled < daily_cutoff).order_by(CrawlerPage.last_crawled.asc()).limit(25))).scalars().all():
+        if u:
+            urls.append(u)
+
+    # 3. All external links from NewsArticle, NewsCache, SearchCache, and outbound links
+    for u in (await db.execute(select(NewsArticle.url).order_by(NewsArticle.id.desc()).limit(50))).scalars().all():
+        if u:
+            urls.append(u)
+    for arts in (await db.execute(select(NewsCache.articles).limit(20))).scalars().all():
+        for a in (arts or []):
+            if isinstance(a, dict) and a.get("url"):
+                urls.append(a["url"])
+    for res in (await db.execute(select(SearchCache.result).order_by(SearchCache.cached_at.desc()).limit(30))).scalars().all():
+        if isinstance(res, dict):
+            for bucket in ("web_results", "news", "wikipedia", "crawler_results"):
+                for item in (res.get(bucket) or []):
+                    if isinstance(item, dict) and item.get("url"):
+                        urls.append(item["url"])
+    for links in (await db.execute(select(CrawlerPage.out_links).order_by(CrawlerPage.last_crawled.desc()).limit(30))).scalars().all():
+        for lk in (links or [])[:8]:
+            if lk:
+                urls.append(lk)
+
+    return list(dict.fromkeys(urls))
+
+async def run_autonomous_web_crawler() -> None:
+    if os.getenv("AUTONOMOUS_CRAWLER_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return
+    from sqlalchemy import text
+    from lominii_platform.database import async_session, engine
+    from lominii_platform.ingest import ingest_page, persist_memory_grid_to_b2
+
+    await asyncio.sleep(20)
+    try:
+        conn = await engine.connect()
+        got = (await conn.execute(text("SELECT pg_try_advisory_lock(7740011999)"))).scalar()
+        await conn.commit()
+        if not got:
+            await conn.close()
+            return
+    except Exception:
+        return
+
+    frontier: deque[str] = deque()
+    visited_today: set[str] = set()
+    try:
+        while True:
+            async with async_session() as db:
+                for u in await _collect_external_urls_and_prune_cache(db):
+                    if u not in visited_today:
+                        frontier.append(u)
+                batch = 0
+                while frontier and batch < 10:
+                    target = normalize_url(frontier.popleft())
+                    if not target or target in visited_today or not is_safe_public_url(target):
+                        continue
+                    visited_today.add(target)
+                    html_doc, links = await fetch_and_parse(target)
+                    if not html_doc:
+                        continue
+                    title, plain_text = _extract_title_and_text(html_doc)
+                    if len(plain_text) < 120:
+                        continue
+                    await ingest_page(db, url=target, title=title or target, content=plain_text, out_links=links)
+                    for lk in links[:10]:
+                        if lk not in visited_today:
+                            frontier.append(lk)
+                    batch += 1
+                    await asyncio.sleep(2.0)
+                await db.commit()
+                if batch > 0:
+                    persist_memory_grid_to_b2()
+            if len(visited_today) > 15000:
+                visited_today.clear()
+            await asyncio.sleep(45 if batch else 180)
+    finally:
+        try:
+            await conn.close()
+        except Exception:
+            pass

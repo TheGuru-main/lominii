@@ -192,3 +192,36 @@ class TokenizationBot:
         return {"pages_indexed": pages_indexed, "caches_indexed": caches_indexed, "total_grid_docs": self.grid.documents_added}
 
 tokenization_bot = TokenizationBot()
+
+import json
+import os
+
+def persist_memory_grid_to_b2() -> dict:
+    """Persist CENTRAL_MEMORY_GRID snapshot to Backblaze B2 when B2 env vars are configured."""
+    key_id = os.getenv("B2_KEY_ID", "").strip()
+    app_key = os.getenv("B2_APPLICATION_KEY", "").strip()
+    bucket_name = os.getenv("B2_BUCKET_NAME", "").strip()
+    if not (key_id and app_key and bucket_name):
+        return {"persisted": False, "reason": "b2_env_not_configured"}
+    try:
+        from lominii_platform.memory.b2_grid_layout import platform_grid_key
+        b2_key = platform_grid_key()
+    except Exception:
+        b2_key = "platform/memory_grid/central_snapshot.json"
+
+    snapshot = {
+        "rows": CENTRAL_MEMORY_GRID.rows,
+        "cols": CENTRAL_MEMORY_GRID.cols,
+        "documents_added": CENTRAL_MEMORY_GRID.documents_added,
+        "tokens_added": CENTRAL_MEMORY_GRID.tokens_added,
+        "documents": list(CENTRAL_MEMORY_GRID.documents.values())[-2000:],
+    }
+    payload = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
+    try:
+        import boto3
+        endpoint = os.getenv("B2_S3_ENDPOINT", "https://backblazeb2.com").strip()
+        s3 = boto3.client("s3", endpoint_url=endpoint, aws_access_key_id=key_id, aws_secret_access_key=app_key)
+        s3.put_object(Bucket=bucket_name, Key=b2_key, Body=payload, ContentType="application/json")
+        return {"persisted": True, "b2_key": b2_key, "docs": len(snapshot["documents"])}
+    except Exception as exc:
+        return {"persisted": False, "error": f"{type(exc).__name__}: {str(exc)[:140]}"}

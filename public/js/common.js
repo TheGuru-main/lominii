@@ -5,6 +5,8 @@ let authToken = localStorage.getItem('lominii_token') || '';
 
 const views = {
   home: document.getElementById('homeView'),
+  results: document.getElementById('searchResultsView'),
+  researchLearn: document.getElementById('researchLearnView'),
   map: document.getElementById('mapView'),
   vault: document.getElementById('deviceVaultView'),
   games: document.getElementById('gamesView'),
@@ -68,6 +70,9 @@ function switchToWorkspace(workspace) {
     case 'games':
       if (typeof initialiseGames === 'function') initialiseGames();
       break;
+    case 'researchLearn':
+      if (typeof window.initResearchLearnStudio === 'function') window.initResearchLearnStudio();
+      break;
     case 'map':
       if (typeof window.initFullMapWorkspace === 'function') window.initFullMapWorkspace();
       break;
@@ -98,8 +103,13 @@ function navigateToDestination(destination) {
       setActive();
       break;
 
-    case 'play':
-      switchToWorkspace('games');
+    case 'results':
+      switchToWorkspace('results');
+      setActive();
+      break;
+
+    case 'researchLearn':
+      switchToWorkspace('researchLearn');
       setActive();
       break;
 
@@ -110,6 +120,11 @@ function navigateToDestination(destination) {
 
     case 'vault':
       switchToWorkspace('vault');
+      setActive();
+      break;
+
+    case 'play':
+      switchToWorkspace('games');
       setActive();
       break;
 
@@ -129,7 +144,7 @@ function navigateToDestination(destination) {
       setActive();
 
       const scrollToDiscovery = (attempt = 0) => {
-        const target = document.getElementById('videoDiscoveryContainer');
+        const target = document.getElementById('scrapingbeeSection');
 
         if (target) {
           target.scrollIntoView({
@@ -751,15 +766,14 @@ document.querySelectorAll('[data-launch-mode]').forEach(btn => {
     setTimeout(() => {
       if (mode === 'map') switchToWorkspace('map');
       else if (mode === 'folder') switchToWorkspace('vault');
-      else if (mode === 'videos') document.getElementById('videoDiscoveryContainer')?.scrollIntoView({ behavior: 'smooth' });
+      else if (mode === 'research' || mode === 'learn') switchToWorkspace('researchLearn');
+      else if (mode === 'videos') document.getElementById('scrapingbeeSection')?.scrollIntoView({ behavior: 'smooth' });
       else if (mode === 'news') document.getElementById('cardNews')?.scrollIntoView({ behavior: 'smooth' });
     }, 250);
   });
 });
 
-document.getElementById('btnOpenMapScreen')?.addEventListener('click', () => switchToWorkspace('map'));
-document.getElementById('btnVisitPhoneFolder')?.addEventListener('click', () => switchToWorkspace('vault'));
 document.getElementById('btnHeaderPhoneFolder')?.addEventListener('click', () => switchToWorkspace('vault'));
-document.querySelectorAll('[data-folder-filter]').forEach(chip => {
-  chip.addEventListener('click', () => { window._vaultInitialFilter = chip.dataset.folderFilter || 'all'; switchToWorkspace('vault'); });
+document.querySelectorAll('[data-go-screen]').forEach(btn => {
+  btn.addEventListener('click', () => switchToWorkspace(btn.dataset.goScreen));
 });

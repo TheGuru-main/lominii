@@ -390,3 +390,53 @@ async def submit_online_video(
         )
 
     return metadata
+
+
+_RAPID_OCR_ENGINE = None
+
+def _get_rapid_ocr():
+    global _RAPID_OCR_ENGINE
+    if _RAPID_OCR_ENGINE is None:
+        try:
+            from rapidocr_onnxruntime import RapidOCR
+            _RAPID_OCR_ENGINE = RapidOCR()
+        except Exception:
+            _RAPID_OCR_ENGINE = False
+    return _RAPID_OCR_ENGINE if _RAPID_OCR_ENGINE else None
+
+async def extract_ocr_metadata_for_media(client: httpx.AsyncClient, media_url: str, thumbnail_url: str = "", title: str = "", lang: str = "en") -> str:
+    """Extract OCR text via RapidOCR / pypdf and index with LOMINII multilingual GSP formula."""
+    parts: list[str] = []
+    target = thumbnail_url if thumbnail_url.startswith("https://") else (media_url if media_url.lower().endswith(".pdf") else "")
+    if target:
+        try:
+            resp = await client.get(target, timeout=httpx.Timeout(10.0, connect=3.0))
+            if resp.status_code == 200 and len(resp.content) < 6_000_000:
+                if target.lower().endswith(".pdf") or "application/pdf" in resp.headers.get("content-type", "").lower():
+                    import io
+                    from pypdf import PdfReader
+                    reader = PdfReader(io.BytesIO(resp.content))
+                    for page in reader.pages[:15]:
+                        txt = (page.extract_text() or "").strip()
+                        if txt:
+                            parts.append(txt)
+                else:
+                    ocr = _get_rapid_ocr()
+                    if ocr is not None:
+                        result, _ = ocr(resp.content)
+                        for line in (result or []):
+                            if isinstance(line, (list, tuple)) and len(line) >= 2 and line[1]:
+                                parts.append(str(line[1]).strip())
+        except Exception:
+            pass
+
+    combined_ocr = " ".join(" ".join(parts).split())[:3000]
+    if combined_ocr or title:
+        ingest.index_into_memory_grid(
+            url=media_url,
+            title=title or media_url,
+            content=f"{title}\nOCR Metadata: {combined_ocr}".strip(),
+            language=lang,
+            metadata={"source": "scrapingbee_rapidocr", "has_ocr": bool(combined_ocr)},
+        )
+    return combined_ocr
