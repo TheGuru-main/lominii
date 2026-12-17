@@ -274,14 +274,21 @@ function _classifyVaultItem(name, type, isDir = false) {
   if (t.startsWith("video/") || t.startsWith("audio/") || /\.(mp4|mkv|webm|mp3|wav|m4a|ogg)$/.test(n)) return "media";
   return "document";
 }
+
 async function _scanDirectoryRecursive(dirHandle, prefix = "", depth = 0) {
   if (depth > 3) return;
   for await (const [name, handle] of dirHandle.entries()) {
     const fullPath = prefix ? `${prefix}/${name}` : name;
-    if (handle.kind === "directory") { _vaultEntries.push({ name, size: 0, kind: "folder", path: prefix || "Phone Storage", handle }); await _scanDirectoryRecursive(handle, fullPath, depth + 1); }
-    else if (handle.kind === "file") { const f = await handle.getFile(); _vaultEntries.push({ name, size: f.size, kind: _classifyVaultItem(name, f.type), path: prefix || dirHandle.name, handle }); }
+    if (handle.kind === "directory") {
+      _vaultEntries.push({ name, size: 0, kind: "folder", path: prefix || "Phone Storage", handle });
+      await _scanDirectoryRecursive(handle, fullPath, depth + 1);
+    } else if (handle.kind === "file") {
+      const f = await handle.getFile();
+      _vaultEntries.push({ name, size: f.size, kind: _classifyVaultItem(name, f.type), path: prefix || dirHandle.name, handle });
+    }
   }
 }
+
 function _renderVaultFiles() {
   const listEl = document.getElementById("vaultFileList");
   if (!listEl) return;
@@ -293,26 +300,37 @@ function _renderVaultFiles() {
   document.getElementById("countMedia").textContent = String(_vaultEntries.filter(f => f.kind === "media").length);
   document.getElementById("countImg").textContent = String(_vaultEntries.filter(f => f.kind === "image").length);
   const filtered = _vaultEntries.filter(f => (activeType === "all" || f.kind === activeType) && (!term || f.name.toLowerCase().includes(term)));
-  if (!filtered.length) { listEl.innerHTML = '<div class="placeholder">No matching items in this folder view.</div>'; return; }
+  if (!filtered.length) {
+    listEl.innerHTML = '<div class="placeholder">No matching items in this folder view.</div>';
+    return;
+  }
   listEl.innerHTML = filtered.slice(0, 150).map((f, idx) => `<div class="vault-file-card" data-vault-idx="${idx}"><div style="min-width:0;overflow:hidden;"><strong style="display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.kind === "folder" ? "📁" : f.kind === "image" ? "🖼️" : f.kind === "media" ? "🎬" : "📄"} ${escapeSearchHtml(f.name)}</strong><small style="color:var(--text-secondary);">${f.kind === "folder" ? "Directory" : Math.max(1, Math.round((f.size || 0) / 1024)) + " KB"} • ${escapeSearchHtml(f.path)}</small></div><span class="mini-pill">${f.kind === "folder" ? "Browse" : "Open"}</span></div>`).join("");
-  listEl.querySelectorAll("[data-vault-idx]").forEach(card => card.addEventListener("click", async () => {
-    const item = filtered[Number(card.dataset.vaultIdx)], pane = document.getElementById("vaultPreviewPane");
-    if (!item || !pane) return;
-    if (item.kind === "folder" && item.handle) { _vaultEntries = []; await _scanDirectoryRecursive(item.handle, item.name, 0); _renderVaultFiles(); return; }
-    const fileObj = item.handle ? await item.handle.getFile() : item.file;
-    if (!fileObj) return;
-    const url = URL.createObjectURL(fileObj);
-    pane.style.display = "block";
-    const hdr = `<div style="display:flex;justify-content:space-between;margin-bottom:0.5rem;"><strong>${escapeSearchHtml(item.name)}</strong><button type="button" class="mini-pill" onclick="this.closest('#vaultPreviewPane').style.display='none'">Close</button></div>`;
-    if (item.kind === "image") pane.innerHTML = hdr + `<img src="${url}" style="max-width:100%;max-height:320px;border-radius:12px;">`;
-    else if (item.kind === "media") pane.innerHTML = hdr + ((fileObj.type || "").startsWith("audio/") ? `<audio controls src="${url}" style="width:100%;"></audio>` : `<video controls src="${url}" style="width:100%;max-height:320px;border-radius:12px;"></video>`);
-    else pane.innerHTML = hdr + `<a href="${url}" download="${escapeSearchHtml(item.name)}" class="mini-pill">Open / Download</a><pre style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:0.82rem;color:#cbd5e1;margin-top:0.5rem;">${escapeSearchHtml((await fileObj.text().catch(() => "")).slice(0, 4000) || "File ready.")}</pre>`;
-  }));
 }
+
 window.initDeviceVaultWorkspace = function () {
   const promptCard = document.getElementById("vaultPermissionPrompt"), body = document.getElementById("vaultExplorerBody");
   if (_vaultEntries.length && promptCard && body) { promptCard.style.display = "none"; body.style.display = "block"; _renderVaultFiles(); }
 };
+
+document.getElementById("vaultFileList")?.addEventListener("click", async (e) => {
+  const card = e.target.closest("[data-vault-idx]");
+  if (!card) return;
+  const activeType = document.querySelector("[data-vault-type].active")?.dataset.vaultType || "all";
+  const term = (document.getElementById("vaultSearchInput")?.value || "").trim().toLowerCase();
+  const filtered = _vaultEntries.filter(f => (activeType === "all" || f.kind === activeType) && (!term || f.name.toLowerCase().includes(term)));
+  const item = filtered[Number(card.dataset.vaultIdx)], pane = document.getElementById("vaultPreviewPane");
+  if (!item || !pane) return;
+  if (item.kind === "folder" && item.handle) { _vaultEntries = []; await _scanDirectoryRecursive(item.handle, item.name, 0); _renderVaultFiles(); return; }
+  const fileObj = item.handle ? await item.handle.getFile() : item.file;
+  if (!fileObj) return;
+  const url = URL.createObjectURL(fileObj);
+  pane.style.display = "block";
+  const hdr = `<div style="display:flex;justify-content:space-between;margin-bottom:0.5rem;"><strong>${escapeSearchHtml(item.name)}</strong><button type="button" class="mini-pill" onclick="this.closest('#vaultPreviewPane').style.display='none'">Close</button></div>`;
+  if (item.kind === "image") pane.innerHTML = hdr + `<img src="${url}" style="max-width:100%;max-height:320px;border-radius:12px;">`;
+  else if (item.kind === "media") pane.innerHTML = hdr + ((fileObj.type || "").startsWith("audio/") ? `<audio controls src="${url}" style="width:100%;"></audio>` : `<video controls src="${url}" style="width:100%;max-height:320px;border-radius:12px;"></video>`);
+  else pane.innerHTML = hdr + `<a href="${url}" download="${escapeSearchHtml(item.name)}" class="mini-pill">Open / Download</a><pre style="white-space:pre-wrap;max-height:240px;overflow:auto;font-size:0.82rem;color:#cbd5e1;margin-top:0.5rem;">${escapeSearchHtml((await fileObj.text().catch(() => "")).slice(0, 4000) || "File ready.")}</pre>`;
+});
+
 document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnSearch")?.addEventListener("click", () => performSearch());
   document.getElementById("btnResultsSearch")?.addEventListener("click", () => performSearch(document.getElementById("resultsSearchInput")?.value));
