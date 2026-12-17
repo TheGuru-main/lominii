@@ -1,5 +1,4 @@
-/* LOMINII landing page — cleaned and consolidated */
-
+/* LOMINII Neo-Life Landing Page */
 #landingView {
   position: relative;
   z-index: 1;
@@ -8,123 +7,120 @@
   justify-content: center;
   width: 100%;
   min-height: 100vh;
-  padding: var(--space-lg, 2rem) var(--space-md, 1rem);
+  padding: 2rem 1rem;
+  background: radial-gradient(circle at 20% 20%, rgba(56, 189, 248, 0.14), transparent 45%),
+              radial-gradient(circle at 80% 75%, rgba(139, 92, 246, 0.16), transparent 50%);
 }
 
-#landingView .landing-container {
+#landingView .neolife-shell {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.85rem;
-  width: min(100%, 560px);
+  gap: 1rem;
+  width: min(100%, 760px);
   margin-inline: auto;
   text-align: center;
 }
 
-#landingView .logo-icon {
-  margin-bottom: var(--space-xs, 0.25rem);
-  color: var(--accent, #7c83ff);
-  font-size: 2.2rem;
+.neolife-pulse-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.95rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
+  font-size: 0.8rem;
+  font-weight: 600;
+  backdrop-filter: blur(12px);
 }
 
-#landingView .logo-icon .fa {
-  font-size: 2.5rem;
+.pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 10px #34d399;
 }
+
+#landingView .logo-icon { color: #38bdf8; font-size: 2.5rem; }
 
 #landingView h1 {
   margin: 0;
-  font-size: 2.4rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  line-height: 1.2;
+  font-size: clamp(2.1rem, 5vw, 3rem);
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  background: linear-gradient(135deg, #f8fafc 20%, #7dd3fc 60%, #c084fc 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
 }
 
-#landingView .tagline {
-  margin: 0;
-  color: var(--text-secondary, #cbd5e1);
-  font-size: 1.3rem;
-  font-style: italic;
-  line-height: 1.4;
-}
+#landingView .tagline { margin: 0; color: #cbd5e1; font-size: 1.08rem; max-width: 540px; }
 
-#landingView .sub-tagline {
-  margin: 0 0 1rem;
-  color: var(--text-muted, #94a3b8);
-  font-size: 0.9rem;
-  font-weight: 500;
-  line-height: 1.5;
-}
-
-#landingView .landing-features {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.7rem 1rem;
-  margin: 0.35rem 0;
-  color: var(--text-secondary, #cbd5e1);
-  font-size: 0.9rem;
-}
-
-#landingView .landing-features span {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-#landingView .landing-features .fa,
-#landingView .sub-tagline .fa {
-  color: var(--accent, #7c83ff);
-}
-
-#landingView .btn {
+.landing-quick-search {
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: min(100%, 320px);
-  min-height: 48px;
-  flex: 0 0 auto;
-  white-space: normal;
-  line-height: 1.35;
+  width: min(100%, 560px);
+  padding: 0.4rem 0.45rem 0.4rem 1.1rem;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.82);
+  border: 1px solid rgba(125, 211, 252, 0.35);
+  box-shadow: 0 16px 36px rgba(2, 6, 23, 0.45);
+  backdrop-filter: blur(16px);
 }
 
-#landingView .btn .fa {
-  margin-right: 0.35rem;
+.landing-quick-search input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: #f8fafc;
+  font-size: 0.98rem;
+  outline: none;
 }
 
-#landingView .btn:disabled {
-  opacity: 0.65;
-  cursor: wait;
+.landing-quick-search button {
+  width: 40px;
+  height: 40px;
+  border: none;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #0284c7, #7c3aed);
+  color: #fff;
+  cursor: pointer;
 }
 
-#landingView .footer-note {
-  margin-top: var(--space-md, 1rem);
-  color: var(--text-muted, #94a3b8);
-  font-size: 0.75rem;
-  line-height: 1.5;
+.neolife-feature-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  margin: 0.4rem 0;
 }
 
-@media (max-width: 720px) {
-  #landingView h1 {
-    font-size: 1.9rem;
-  }
+.feature-capsule {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 0.95rem;
+  border-radius: 16px;
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  backdrop-filter: blur(14px);
+  transition: transform 0.18s ease, border-color 0.18s ease;
 }
 
-@media (max-width: 480px) {
-  #landingView {
-    padding: 1.25rem 0.9rem;
-  }
+.feature-capsule:hover { transform: translateY(-2px); border-color: rgba(56, 189, 248, 0.55); }
+.feature-capsule .fa { font-size: 1.25rem; color: #38bdf8; }
+.feature-capsule strong { display: block; font-size: 0.9rem; }
+.feature-capsule span { display: block; font-size: 0.75rem; color: #94a3b8; }
 
-  #landingView h1 {
-    font-size: 1.85rem;
-  }
+.landing-cta-group { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; width: 100%; margin-top: 0.3rem; }
+.landing-cta-group .btn { min-width: 170px; min-height: 46px; }
+#landingView .footer-note { margin-top: 0.5rem; color: #94a3b8; font-size: 0.75rem; }
 
-  #landingView .landing-features {
-    gap: 0.65rem;
-    font-size: 0.82rem;
-  }
-
-  #landingView .btn {
-    width: 100%;
-    max-width: 340px;
-  }
-}
+@media (max-width: 680px) { .neolife-feature-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 420px) { .neolife-feature-grid { grid-template-columns: 1fr; } .landing-cta-group .btn { width: 100%; } }

@@ -5,6 +5,8 @@ let authToken = localStorage.getItem('lominii_token') || '';
 
 const views = {
   home: document.getElementById('homeView'),
+  map: document.getElementById('mapView'),
+  vault: document.getElementById('deviceVaultView'),
   games: document.getElementById('gamesView'),
   quran: document.getElementById('quranView')
 };
@@ -66,6 +68,12 @@ function switchToWorkspace(workspace) {
     case 'games':
       if (typeof initialiseGames === 'function') initialiseGames();
       break;
+    case 'map':
+      if (typeof window.initFullMapWorkspace === 'function') window.initFullMapWorkspace();
+      break;
+    case 'vault':
+      if (typeof window.initDeviceVaultWorkspace === 'function') window.initDeviceVaultWorkspace();
+      break;
     case 'quran':
       if (typeof initialiseQuran === 'function') initialiseQuran();
       break;
@@ -95,6 +103,16 @@ function navigateToDestination(destination) {
       setActive();
       break;
 
+    case 'map':
+      switchToWorkspace('map');
+      setActive();
+      break;
+
+    case 'vault':
+      switchToWorkspace('vault');
+      setActive();
+      break;
+
     case 'research':
       switchToWorkspace('home');
       setActive();
@@ -111,7 +129,7 @@ function navigateToDestination(destination) {
       setActive();
 
       const scrollToDiscovery = (attempt = 0) => {
-        const target = document.getElementById('scrapingbeeSection');
+        const target = document.getElementById('videoDiscoveryContainer');
 
         if (target) {
           target.scrollIntoView({
@@ -714,3 +732,34 @@ if ('serviceWorker' in navigator) {
     });
   });
 }
+
+
+document.getElementById('btnLandingQuickGo')?.addEventListener('click', () => {
+  const q = (document.getElementById('landingQuickInput')?.value || '').trim();
+  document.getElementById('btnExplore')?.click();
+  if (q) setTimeout(() => { const i = document.getElementById('searchInput'); if (i) { i.value = q; if (typeof performSearch === 'function') performSearch(); } }, 250);
+});
+
+document.getElementById('landingQuickInput')?.addEventListener('keypress', e => {
+  if (e.key === 'Enter') document.getElementById('btnLandingQuickGo')?.click();
+});
+
+document.querySelectorAll('[data-launch-mode]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const mode = btn.dataset.launchMode;
+    document.getElementById('btnExplore')?.click();
+    setTimeout(() => {
+      if (mode === 'map') switchToWorkspace('map');
+      else if (mode === 'folder') switchToWorkspace('vault');
+      else if (mode === 'videos') document.getElementById('videoDiscoveryContainer')?.scrollIntoView({ behavior: 'smooth' });
+      else if (mode === 'news') document.getElementById('cardNews')?.scrollIntoView({ behavior: 'smooth' });
+    }, 250);
+  });
+});
+
+document.getElementById('btnOpenMapScreen')?.addEventListener('click', () => switchToWorkspace('map'));
+document.getElementById('btnVisitPhoneFolder')?.addEventListener('click', () => switchToWorkspace('vault'));
+document.getElementById('btnHeaderPhoneFolder')?.addEventListener('click', () => switchToWorkspace('vault'));
+document.querySelectorAll('[data-folder-filter]').forEach(chip => {
+  chip.addEventListener('click', () => { window._vaultInitialFilter = chip.dataset.folderFilter || 'all'; switchToWorkspace('vault'); });
+});
