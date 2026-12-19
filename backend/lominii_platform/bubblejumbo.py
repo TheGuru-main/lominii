@@ -118,7 +118,12 @@ def verify_token(token: str, C: int = None, R: int = 64) -> dict | None:
     if L is None or S is None or c is None:
         return None
     columns = C or bj.get("C") or LEGACY_COLUMNS
-    if not isinstance(columns, int) or not 1 <= columns <= 64:
+    # Universal face uses FACE_COLS (e.g. 1331). Do not cap at 64.
+    try:
+        columns = int(columns)
+    except (TypeError, ValueError):
+        return None
+    if columns < 1:
         return None
     cells = gsp_place(L, S, c, K=_copies(bj.get("K")), C=columns, R=R)
     primary = cells["primary_cell"]
