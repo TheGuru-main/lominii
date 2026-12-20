@@ -123,6 +123,7 @@
                 <button type="button" class="mini-pill" data-news-cat="science">Science</button>
               </div>
             </div>
+            <button type="button" class="segment-action-btn" id="btnOpenNewsScreen" data-go-screen="news" style="margin:0.5rem 0;">Open full news →</button>
             <div id="newsList" class="loading-text">Curating news…</div>
           </section>
 
@@ -166,6 +167,25 @@
           <button type="button" class="btn" id="btnStudioExplore">Research</button>
         </div>
         <div id="studioOutput" class="segmented-hub"></div>
+      </div>
+
+      <!-- DISTINCT SCREEN: NEWS (20 stacked, scrollable) -->
+      <div id="newsView" style="display: none;">
+        <div class="workspace-topbar">
+          <h2>📰 News</h2>
+          <button type="button" class="segment-action-btn" onclick="goHome()">← Home</button>
+        </div>
+        <div class="news-screen-cats" id="newsScreenCats">
+          <button type="button" class="mini-pill active" data-news-screen-cat="general">General</button>
+          <button type="button" class="mini-pill" data-news-screen-cat="business">Business</button>
+          <button type="button" class="mini-pill" data-news-screen-cat="technology">Tech</button>
+          <button type="button" class="mini-pill" data-news-screen-cat="science">Science</button>
+          <button type="button" class="mini-pill" data-news-screen-cat="ecology">Ecology</button>
+          <button type="button" class="mini-pill" data-news-screen-cat="geography">Geography</button>
+        </div>
+        <div id="newsScreenStack" class="news-screen-stack" role="feed" aria-live="polite">
+          <div class="loading-text">Loading news…</div>
+        </div>
       </div>
 
       <!-- DISTINCT SCREEN 3: MAP & LOCATIONS -->

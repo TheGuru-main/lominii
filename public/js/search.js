@@ -475,3 +475,61 @@ document.addEventListener("DOMContentLoaded", () => {
   document.querySelectorAll("[data-vault-type]").forEach(b => b.addEventListener("click", () => { document.querySelectorAll("[data-vault-type]").forEach(x => x.classList.remove("active")); b.classList.add("active"); _renderVaultFiles(); }));
   document.getElementById("vaultSearchInput")?.addEventListener("input", _renderVaultFiles);
 });
+
+/* ---- News screen (20 stacked) ---- */
+window._newsScreenCat = window._newsScreenCat || "general";
+
+function renderNewsStack(articles) {
+  const stack = document.getElementById("newsScreenStack");
+  if (!stack) return;
+  const list = Array.isArray(articles) ? articles.slice(0, 20) : [];
+  if (!list.length) {
+    stack.innerHTML = '<div class="loading-text">No news in this category yet.</div>';
+    return;
+  }
+  stack.innerHTML = list.map((a) => {
+    const title = escapeSearchHtml(a.title || "Untitled");
+    const url = a.url || "#";
+    const source = escapeSearchHtml(a.source || "");
+    const when = escapeSearchHtml(a.published_at || a.publishedAt || "");
+    const img = a.image || a.image_url || a.thumbnail || "";
+    const imgTag = img
+      ? `<img src="${escapeSearchHtml(img)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+      : "";
+    const safeHref = escapeSearchHtml(url);
+    return `<article class="news-stack-card">
+      ${imgTag}
+      <div class="news-stack-body">
+        <a href="\( {safeHref}" target="_blank" rel="noopener noreferrer"> \){title}</a>
+        <div class="news-stack-meta">\( {source} \){when ? " · " + when : ""}</div>
+      </div>
+    </article>`;
+  }).join("");
+}
+
+async function loadNewsScreen(category) {
+  const cat = (category || window._newsScreenCat || "general").toLowerCase();
+  window._newsScreenCat = cat;
+  const stack = document.getElementById("newsScreenStack");
+  if (stack) stack.innerHTML = '<div class="loading-text">Loading news…</div>';
+  document.querySelectorAll("[data-news-screen-cat]").forEach((btn) => {
+    btn.classList.toggle("active", (btn.dataset.newsScreenCat || "") === cat);
+  });
+  try {
+    const res = await apiFetch("/api/news?category=" + encodeURIComponent(cat));
+    const data = await res.json();
+    const articles = data.articles || data || [];
+    renderNewsStack(articles);
+  } catch (_) {
+    if (stack) stack.innerHTML = '<div class="loading-text">News unavailable right now.</div>';
+  }
+}
+
+window.initNewsScreen = function initNewsScreen() {
+  document.querySelectorAll("[data-news-screen-cat]").forEach((btn) => {
+    if (btn.dataset.boundNewsCat) return;
+    btn.dataset.boundNewsCat = "1";
+    btn.addEventListener("click", () => loadNewsScreen(btn.dataset.newsScreenCat));
+  });
+  loadNewsScreen(window._newsScreenCat || "general");
+};

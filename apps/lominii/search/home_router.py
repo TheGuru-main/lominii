@@ -73,12 +73,12 @@ async def get_news(category: str = "general", authorization: str | None = Header
     try:
         cached = (await db.execute(select(NewsCache).where(NewsCache.category == requested).limit(1))).scalar_one_or_none()
         if cached and isinstance(cached.articles, list):
-            articles = list(cached.articles[:12])
+            articles = list(cached.articles[:20])
         if not articles:
             q = select(NewsArticle).order_by(NewsArticle.published_at.desc())
             if requested not in ("general", "hot"):
                 q = q.where(NewsArticle.category == requested)
-            rows = (await db.execute(q.limit(12))).scalars().all()
+            rows = (await db.execute(q.limit(20))).scalars().all()
             articles = [{"title": r.title, "url": r.url, "source": r.source, "published_at": r.published_at.isoformat() if r.published_at else None} for r in rows if r.title and r.url]
     except Exception:
         await db.rollback()

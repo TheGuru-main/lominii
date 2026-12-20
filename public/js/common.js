@@ -6,6 +6,7 @@ let authToken = localStorage.getItem('lominii_token') || '';
 const views = {
   home: document.getElementById('homeView'),
   results: document.getElementById('searchResultsView'),
+  news: document.getElementById('newsView'),
   researchLearn: document.getElementById('researchLearnView'),
   map: document.getElementById('mapView'),
   vault: document.getElementById('deviceVaultView'),
@@ -73,6 +74,9 @@ function switchToWorkspace(workspace) {
     case 'researchLearn':
       if (typeof window.initResearchLearnStudio === 'function') window.initResearchLearnStudio();
       break;
+    case 'news':
+      if (typeof window.initNewsScreen === 'function') window.initNewsScreen();
+      break;
     case 'map':
       if (typeof window.initFullMapWorkspace === 'function') window.initFullMapWorkspace();
       break;
@@ -129,14 +133,8 @@ function navigateToDestination(destination) {
       break;
 
     case 'research':
-      switchToWorkspace('home');
+      switchToWorkspace('news');
       setActive();
-      requestAnimationFrame(() => {
-        document.getElementById('cardNews')?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'start'
-        });
-      });
       break;
 
     case 'discovery':
@@ -768,7 +766,7 @@ document.querySelectorAll('[data-launch-mode]').forEach(btn => {
       else if (mode === 'folder') switchToWorkspace('vault');
       else if (mode === 'research' || mode === 'learn') switchToWorkspace('researchLearn');
       else if (mode === 'videos') document.getElementById('scrapingbeeSection')?.scrollIntoView({ behavior: 'smooth' });
-      else if (mode === 'news') document.getElementById('cardNews')?.scrollIntoView({ behavior: 'smooth' });
+      else if (mode === 'news') switchToWorkspace('news');
     }, 250);
   });
 });
