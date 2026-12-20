@@ -130,6 +130,12 @@ async def startup():
         asyncio.create_task(_sync_memory_grid())
     except Exception as exc:
         print(f"MemoryGrid sync skipped: {exc}")
+    try:
+        from lominii_platform.crawler import run_autonomous_web_crawler
+        asyncio.create_task(run_autonomous_web_crawler())
+        print("Autonomous web crawler task started")
+    except Exception as exc:
+        print(f"Autonomous web crawler not started: {exc}")
 
 
 
@@ -168,8 +174,29 @@ async def _ensure_search_indexes():
 
 @app.get("/health")
 async def health():
-    """Return the application health status."""
-    return {"status": "ok", "app": "LOMINII"}
+    """Return the application health status (and crawl budget if DB is up)."""
+    payload = {"status": "ok", "app": "LOMINII"}
+    try:
+        from sqlalchemy import func, select, text as sql_text
+        from lominii_platform.database import async_session
+        from lominii_platform.models.crawler import CrawlerPage
+        import os
+        budget = int(os.getenv("CRAWLER_TEXT_BUDGET_BYTES", str(250 * 1024 * 1024)))
+        async with async_session() as db:
+            stored = (
+                await db.execute(
+                    select(func.coalesce(func.sum(func.length(CrawlerPage.content)), 0))
+                )
+            ).scalar()
+            stored = int(stored or 0)
+        payload["crawler"] = {
+            "stored_text_bytes": stored,
+            "budget_bytes": budget,
+            "budget_full": stored >= budget,
+        }
+    except Exception as exc:
+        payload["crawler"] = {"error": type(exc).__name__}
+    return payload
 
 
 @app.websocket("/ws/games/{room_id}")

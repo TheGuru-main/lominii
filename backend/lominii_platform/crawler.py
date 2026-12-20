@@ -28,6 +28,8 @@ CRAWLER_ENABLED = (
 
 CRAWLER_DEPTH = int(os.getenv("CRAWLER_DEPTH", "2"))
 CRAWLER_MAX_PAGES = int(os.getenv("CRAWLER_MAX_PAGES", "500"))
+# Stop expanding crawl when stored page text reaches this budget (\~250MB default).
+CRAWLER_TEXT_BUDGET_BYTES = int(os.getenv("CRAWLER_TEXT_BUDGET_BYTES", str(250 * 1024 * 1024)))
 
 HTTP_FETCH_TIMEOUT_SECONDS = float(os.getenv("HTTP_FETCH_TIMEOUT_SECONDS", "10"))
 HTTP_FETCH_MAX_REDIRECTS = int(os.getenv("HTTP_FETCH_MAX_REDIRECTS", "5"))
@@ -345,6 +347,21 @@ async def _collect_external_urls_and_prune_cache(db) -> list[str]:
 
     return list(dict.fromkeys(urls))
 
+
+async def _stored_crawl_text_bytes(db) -> int:
+    """Approximate total stored crawl text size (Postgres content lengths)."""
+    from sqlalchemy import func, select
+    from lominii_platform.models.crawler import CrawlerPage
+    try:
+        total = (
+            await db.execute(
+                select(func.coalesce(func.sum(func.length(CrawlerPage.content)), 0))
+            )
+        ).scalar()
+        return int(total or 0)
+    except Exception:
+        return 0
+
 async def run_autonomous_web_crawler() -> None:
     if os.getenv("AUTONOMOUS_CRAWLER_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
         return
@@ -371,8 +388,11 @@ async def run_autonomous_web_crawler() -> None:
                 for u in await _collect_external_urls_and_prune_cache(db):
                     if u not in visited_today:
                         frontier.append(u)
+                stored = await _stored_crawl_text_bytes(db)
+                if stored >= CRAWLER_TEXT_BUDGET_BYTES:
+                    print(f"Crawler text budget reached: {stored} bytes; skip batch")
                 batch = 0
-                while frontier and batch < 10:
+                while frontier and batch < 10 and stored < CRAWLER_TEXT_BUDGET_BYTES:
                     target = normalize_url(frontier.popleft())
                     if not target or target in visited_today or not is_safe_public_url(target):
                         continue
