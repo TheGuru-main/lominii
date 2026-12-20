@@ -362,6 +362,47 @@ async def _stored_crawl_text_bytes(db) -> int:
     except Exception:
         return 0
 
+
+async def seed_first_party_pages(db) -> int:
+    """Ingest first-party live URLs with metadata (works for API/SPA shells)."""
+    from lominii_platform.site_seeds import SITE_SEEDS, metadata_document
+    from lominii_platform.ingest import ingest_page
+    n = 0
+    for seed in SITE_SEEDS:
+        url = normalize_url(seed.get("url") or "")
+        if not url or not is_safe_public_url(url):
+            continue
+        title = (seed.get("title") or url)[:300]
+        meta_text = metadata_document(seed)
+        html_doc, links = await fetch_and_parse(url)
+        plain = ""
+        out_links = links or []
+        if html_doc:
+            t2, plain = _extract_title_and_text(html_doc)
+            if t2:
+                title = t2
+        # Always keep metadata so API hosts are searchable even without HTML body
+        content = (plain + "\n\n" + meta_text).strip() if plain else meta_text
+        if len(content) < 40:
+            continue
+        await ingest_page(
+            db,
+            url=url,
+            title=title,
+            content=content[:40000],
+            out_links=out_links[:20],
+            payload={
+                "source": "first_party",
+                "product": seed.get("product"),
+                "role": seed.get("role"),
+                "keywords": seed.get("keywords") or [],
+            },
+            media_type="site",
+        )
+        n += 1
+        await asyncio.sleep(1.0)
+    return n
+
 async def run_autonomous_web_crawler() -> None:
     if os.getenv("AUTONOMOUS_CRAWLER_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
         return
@@ -385,6 +426,25 @@ async def run_autonomous_web_crawler() -> None:
     try:
         while True:
             async with async_session() as db:
+                # Priority: first-party architectures (always ahead of open web)
+                try:
+                    from lominii_platform.site_seeds import seed_urls
+                    for u in reversed(seed_urls()):
+                        nu = normalize_url(u)
+                        if nu and nu not in visited_today:
+                            frontier.appendleft(nu)
+                except Exception as exc:
+                    print(f"site seed frontier skip: {exc}")
+                # Re-ingest metadata/docs for own sites every cycle while under budget
+                stored = await _stored_crawl_text_bytes(db)
+                if stored < CRAWLER_TEXT_BUDGET_BYTES:
+                    try:
+                        seeded = await seed_first_party_pages(db)
+                        if seeded:
+                            print(f"First-party seeds ingested: {seeded}")
+                            await db.commit()
+                    except Exception as exc:
+                        print(f"First-party seed ingest error: {exc}")
                 for u in await _collect_external_urls_and_prune_cache(db):
                     if u not in visited_today:
                         frontier.append(u)
