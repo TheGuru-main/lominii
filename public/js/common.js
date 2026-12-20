@@ -742,7 +742,7 @@ if (authToken) {
 // ========== Service worker (offline support, notifications) ==========
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/service-worker.js').catch((error) => {
+    navigator.serviceWorker.register('/service-worker.js?v=20261220').catch((error) => {
       console.warn('LOMINII service worker unavailable:', error);
     });
   });

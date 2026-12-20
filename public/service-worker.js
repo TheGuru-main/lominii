@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lominii-v6-live';
+const CACHE_NAME = 'lominii-v7-20261220';
 const STATIC_ASSETS = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
