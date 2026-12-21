@@ -105,15 +105,15 @@ function searchLanguageFor(input) {
 function detectQuerySignal(query) {
   const q = (query || "").trim().toLowerCase();
   if (!q) return "general";
-  if (/^(what time|time in|timezone|today'?s date)\b/.test(q)) return "time";
-  if (/^(where is|where are|how do i get|directions? to|map of)\b/.test(q)) return "directions";
-  if (/^(who is|who was|who are)\b/.test(q)) return "who";
-  if (/^(what is|what are|define|meaning of|definition of)\b/.test(q)) return "what";
-  if (/^(why |how come)\b/.test(q)) return "why";
-  if (/^(when |how long)\b/.test(q)) return "when";
-  if (/^(how to|how do|how can)\b/.test(q)) return "how";
-  if (/\b(analyze|research|go deep|teach me)\b/.test(q)) return "research";
-  if (/^(which|whom|from)\b/.test(q)) return "which";
+  if (/^(what time|time in|timezone|today'?s date)/.test(q)) return "time";
+  if (/^(where is|where are|how do i get|directions? to|map of)/.test(q)) return "directions";
+  if (/^(who is|who was|who are)/.test(q)) return "who";
+  if (/^(what is|what are|define|meaning of|definition of)/.test(q)) return "what";
+  if (/^(why |how come)/.test(q)) return "why";
+  if (/^(when |how long)/.test(q)) return "when";
+  if (/^(how to|how do|how can)/.test(q)) return "how";
+  if (/(analyze|research|go deep|teach me)/.test(q)) return "research";
+  if (/^(which|whom|from)/.test(q)) return "which";
   return "general";
 }
 
@@ -135,92 +135,101 @@ function renderSearchResults(resultsDiv, query, data) {
   const didYouMean = typeof data.did_you_mean === "string" ? data.did_you_mean.trim() : "";
   const aiText = (typeof data.ai_summary === "string" ? data.ai_summary.trim() : "");
   const hasRealSynthesis = aiText && !/temporarily unavailable|try again shortly/i.test(aiText);
-  const signal = detectQuerySignal(query);
   const combinedWeb = [...crawlerResults, ...webResults];
   const hasSources = wikipedia.length > 0 || combinedWeb.length > 0;
-  const hasEntities = Boolean(person || place);
 
-  // Tabs only for sections that exist
   const tabs = ['<button type="button" class="mini-pill active" data-constituent="all">All</button>'];
   if (hasRealSynthesis) tabs.push('<button type="button" class="mini-pill" data-constituent="synthesis">Synthesis</button>');
   if (news.length) tabs.push('<button type="button" class="mini-pill" data-constituent="news">News</button>');
   if (hasSources) tabs.push('<button type="button" class="mini-pill" data-constituent="sources">Sources</button>');
-  if (place || signal === "directions") tabs.push('<button type="button" class="mini-pill" data-constituent="places">Places</button>');
-  if (person || signal === "who") tabs.push('<button type="button" class="mini-pill" data-constituent="people">People</button>');
+  if (place) tabs.push('<button type="button" class="mini-pill" data-constituent="places">Places</button>');
+  if (person) tabs.push('<button type="button" class="mini-pill" data-constituent="people">People</button>');
   if (showDict) tabs.push('<button type="button" class="mini-pill" data-constituent="dictionary">Dictionary</button>');
 
   let html = "";
   if (didYouMean) {
-    html += `<div class="did-you-mean" data-group="all">Did you mean: <button type="button" class="search-query-action" data-search-query="\( {escapeSearchHtml(didYouMean)}"> \){escapeSearchHtml(didYouMean)}</button>?</div>`;
+    html += '<div class="did-you-mean" data-group="all">Did you mean: <button type="button" class="search-query-action" data-search-query="' +
+      escapeSearchHtml(didYouMean) + '">' + escapeSearchHtml(didYouMean) + '</button>?</div>';
   }
-  html += `<div class="result-constituent-tabs">${tabs.join("")}</div>`;
+  html += '<div class="result-constituent-tabs">' + tabs.join("") + "</div>";
 
-  // 1) Explanation / synthesis only if real text
   if (hasRealSynthesis) {
-    html += `<div class="ai-summary-card" data-group="synthesis"><div class="ai-badge">LOMINII Synthesis</div><p>${escapeSearchHtml(aiText)}</p></div>`;
+    html += '<div class="ai-summary-card" data-group="synthesis"><div class="ai-badge">LOMINII Synthesis</div><p>' +
+      escapeSearchHtml(aiText) + "</p></div>";
   } else if (wikipedia[0] && (wikipedia[0].extract || wikipedia[0].snippet)) {
     const w0 = wikipedia[0];
     const blurb = w0.extract || w0.snippet || "";
-    html += `<div class="ai-summary-card" data-group="synthesis"><div class="ai-badge">Explanation</div><p>\( {escapeSearchHtml(blurb)}</p> \){searchResultLink(w0)}</div>`;
+    html += '<div class="ai-summary-card" data-group="synthesis"><div class="ai-badge">Explanation</div><p>' +
+      escapeSearchHtml(blurb) + "</p>" + searchResultLink(w0) + "</div>";
   }
 
-  // 2) News — always when present
   if (news.length) {
     html += '<div data-group="news"><h4 class="result-section-title">News</h4>';
     news.forEach((n) => {
       const img = n.image || n.image_url || n.thumbnail || "";
-      html += `<div class="news-item result-card">\( {img ? `<img class="news-thumb" src=" \){escapeSearchHtml(img)}" alt="" loading="lazy" onerror="this.style.display='none'">` : ""}<div>📌 ${searchResultLink(n)}</div></div>`;
+      const imgTag = img
+        ? '<img class="news-thumb" src="' + escapeSearchHtml(img) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
+        : "";
+      html += '<div class="news-item result-card">' + imgTag + "<div>📌 " + searchResultLink(n) + "</div></div>";
     });
     html += "</div>";
   }
 
-  // 3) Sources
   if (wikipedia.length) {
     html += '<div data-group="sources"><h4 class="result-section-title">Knowledge</h4>';
     wikipedia.forEach((i) => {
-      html += `<div class="source-item result-card">\( {searchResultLink(i)} \){i.extract ? `<p>${escapeSearchHtml(i.extract)}</p>` : ""}</div>`;
+      html += '<div class="source-item result-card">' + searchResultLink(i) +
+        (i.extract ? "<p>" + escapeSearchHtml(i.extract) + "</p>" : "") + "</div>";
     });
     html += "</div>";
   }
   if (combinedWeb.length) {
     html += '<div data-group="sources"><h4 class="result-section-title">Web &amp; index</h4>';
     combinedWeb.forEach((i) => {
-      html += `<div class="source-item result-card">\( {searchResultLink(i)} \){i.snippet ? `<p>${escapeSearchHtml(i.snippet)}</p>` : ""}</div>`;
+      html += '<div class="source-item result-card">' + searchResultLink(i) +
+        (i.snippet ? "<p>" + escapeSearchHtml(i.snippet) + "</p>" : "") + "</div>";
     });
     html += "</div>";
   }
 
-  // 4) Places
   if (place) {
-    html += `<div class="result-card" data-group="places"><h4 class="result-section-title">Place</h4><div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;"><h3>\( {escapeSearchHtml(place.name)}</h3><button type="button" class="segment-action-btn" data-open-place-map=" \){escapeSearchHtml(place.name)}">Open map</button></div><p>${escapeSearchHtml(place.summary || "")}</p><div id="inlineSearchPlaceMap" class="inline-result-map"></div></div>`;
+    html += '<div class="result-card" data-group="places"><h4 class="result-section-title">Place</h4>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">' +
+      "<h3>" + escapeSearchHtml(place.name) + "</h3>" +
+      '<button type="button" class="segment-action-btn" data-open-place-map="' + escapeSearchHtml(place.name) +
+      '">Open map</button></div><p>' + escapeSearchHtml(place.summary || "") +
+      '</p><div id="inlineSearchPlaceMap" class="inline-result-map"></div></div>';
   }
 
-  // 5) People
   if (person) {
-    html += `<div class="result-card" data-group="people"><h4 class="result-section-title">People</h4><h3>\( {escapeSearchHtml(person.name)}</h3><p> \){escapeSearchHtml(person.summary || "")}</p>${person.url ? searchResultLink({ title: "Read full profile →", url: person.url }) : ""}</div>`;
+    html += '<div class="result-card" data-group="people"><h4 class="result-section-title">People</h4><h3>' +
+      escapeSearchHtml(person.name) + "</h3><p>" + escapeSearchHtml(person.summary || "") + "</p>" +
+      (person.url ? searchResultLink({ title: "Read full profile →", url: person.url }) : "") + "</div>";
   }
 
-  // 6) Dictionary only when gated
   if (showDict) {
-    html += `<div class="definition-card result-card" data-group="dictionary"><div class="def-badge">Dictionary</div>\( {data.dictionary && data.dictionary.word ? `<strong> \){escapeSearchHtml(data.dictionary.word)}</strong> ` : ""}<p>${escapeSearchHtml(data.definition)}</p></div>`;
+    html += '<div class="definition-card result-card" data-group="dictionary"><div class="def-badge">Dictionary</div>' +
+      (data.dictionary && data.dictionary.word ? "<strong>" + escapeSearchHtml(data.dictionary.word) + "</strong> " : "") +
+      "<p>" + escapeSearchHtml(data.definition) + "</p></div>";
     dictionaryMatches.slice(0, 3).forEach((item) => {
       const w = escapeSearchHtml(item.word.trim());
-      html += `<div class="source-item" data-group="dictionary"><button type="button" class="search-query-action" data-search-query="define \( {w}"> \){w}</button>\( {item.definition ? `<p> \){escapeSearchHtml(item.definition)}</p>` : ""}</div>`;
+      html += '<div class="source-item" data-group="dictionary"><button type="button" class="search-query-action" data-search-query="define ' +
+        w + '">' + w + "</button>" +
+        (item.definition ? "<p>" + escapeSearchHtml(item.definition) + "</p>" : "") + "</div>";
     });
   }
 
-  // 7) Continue exploring
   if (related.length) {
     html += '<div data-group="all"><h4 class="result-section-title">Continue exploring</h4>';
     related.forEach((q) => {
-      html += `<button type="button" class="related-q search-query-action" data-search-query="\( {escapeSearchHtml(q)}" style="display:block;width:100%;text-align:left;margin-bottom:0.4rem;"> \){escapeSearchHtml(q)}</button>`;
+      html += '<button type="button" class="related-q search-query-action" data-search-query="' +
+        escapeSearchHtml(q) + '" style="display:block;width:100%;text-align:left;margin-bottom:0.4rem;">' +
+        escapeSearchHtml(q) + "</button>";
     });
     html += "</div>";
   }
 
-  // No Cell / L / S — never
-
-  resultsDiv.innerHTML = html || `<div class="no-results">No results found for “${escapeSearchHtml(query)}”.</div>`;
+  resultsDiv.innerHTML = html || ('<div class="no-results">No results found for “' + escapeSearchHtml(query) + '”.</div>');
 
   resultsDiv.querySelectorAll("[data-constituent]").forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -257,6 +266,7 @@ function renderSearchResults(resultsDiv, query, data) {
     }, 200);
   });
 }
+
 
 
 async function performSearch(overrideQuery = null) {
@@ -316,7 +326,7 @@ async function _geocodeAndRenderMap(elementId, placeQuery, zoom = 13) {
 
 async function _reverseGeocodeOSM(lat, lon) {
   try {
-    const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=\( {encodeURIComponent(lat)}&lon= \){encodeURIComponent(lon)}`;
+    const url = "https://nominatim.openstreetmap.org/reverse?format=json&lat=" + encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon);
     const data = await (await fetch(url, { headers: { "Accept": "application/json" } })).json();
     return data.display_name || `${lat.toFixed(4)}, ${lon.toFixed(4)}`;
   } catch (_) {
@@ -500,8 +510,8 @@ function renderNewsStack(articles) {
     return `<article class="news-stack-card">
       ${imgTag}
       <div class="news-stack-body">
-        <a href="\( {safeHref}" target="_blank" rel="noopener noreferrer"> \){title}</a>
-        <div class="news-stack-meta">\( {source} \){when ? " · " + when : ""}</div>
+        <a href="${safeHref}" target="_blank" rel="noopener noreferrer">}{title}</a>
+        <div class="news-stack-meta">${source}}{when ? " · " + when : ""}</div>
       </div>
     </article>`;
   }).join("");
