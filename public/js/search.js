@@ -543,3 +543,76 @@ window.initNewsScreen = function initNewsScreen() {
   });
   loadNewsScreen(window._newsScreenCat || "general");
 };
+
+
+window.initFullMapWorkspace = async function initFullMapWorkspace() {
+  const summary = document.getElementById("mapCoordSummary");
+  const mapEl = document.getElementById("fullInteractiveMap");
+  if (!mapEl) return;
+
+  if (summary) summary.textContent = "Requesting location (for map only)…";
+
+  const paint = async (lat, lon, label) => {
+    if (typeof L === "undefined") {
+      if (summary) summary.textContent = "Map library not loaded.";
+      return;
+    }
+    mapEl.innerHTML = "";
+    if (mapEl._leafletMap) {
+      try { mapEl._leafletMap.remove(); } catch (_) {}
+    }
+    const map = L.map(mapEl).setView([lat, lon], 12);
+    mapEl._leafletMap = map;
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+    L.marker([lat, lon]).addTo(map).bindPopup(label || "Location").openPopup();
+    setTimeout(() => map.invalidateSize(), 150);
+    if (summary) summary.textContent = (label || "Location") + " (" + lat.toFixed(4) + ", " + lon.toFixed(4) + ")";
+  };
+
+  // Place search button
+  const btn = document.getElementById("btnMapPlaceSearch");
+  if (btn && !btn.dataset.mapBound) {
+    btn.dataset.mapBound = "1";
+    btn.addEventListener("click", async () => {
+      const q = (document.getElementById("mapPlaceInput")?.value || "").trim();
+      if (!q) return;
+      if (summary) summary.textContent = "Searching place…";
+      const hit = await _geocodeAndRenderMap("fullInteractiveMap", q, 13);
+      if (summary) {
+        summary.textContent = hit
+          ? (hit.display + " (" + hit.lat.toFixed(4) + ", " + hit.lon.toFixed(4) + ")")
+          : "Place not found. Try another name.";
+      }
+    });
+  }
+
+  // Geolocation with visible fallback
+  if (!navigator.geolocation) {
+    if (summary) summary.textContent = "Geolocation unavailable. Search a city above.";
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const lat = pos.coords.latitude;
+      const lon = pos.coords.longitude;
+      let label = lat.toFixed(4) + ", " + lon.toFixed(4);
+      try {
+        const url = "https://nominatim.openstreetmap.org/reverse?format=json&lat=" +
+          encodeURIComponent(lat) + "&lon=" + encodeURIComponent(lon);
+        const data = await (await fetch(url, { headers: { "Accept": "application/json" } })).json();
+        if (data && data.display_name) label = data.display_name;
+      } catch (_) {}
+      await paint(lat, lon, label);
+    },
+    (err) => {
+      if (summary) {
+        summary.textContent = "Location permission denied or failed. Search a city or place above.";
+      }
+      console.warn("geolocation", err && err.message);
+    },
+    { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
+  );
+};

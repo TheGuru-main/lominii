@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lominii-v9-search-syntax';
+const CACHE_NAME = 'lominii-v10-map';
 const STATIC_ASSETS = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
