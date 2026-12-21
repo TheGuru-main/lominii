@@ -95,6 +95,8 @@
     <div class="main-content" id="mainContent">
       <!-- HOME WORKSPACE (Hot News, News, Videos, Tailored Career & Do You Know + ScrapingBee Video stays here) -->
       <div id="homeView">
+        <div id="lomiverseBanner" class="lomiverse-banner" role="status">You are entering the Lomiverse</div>
+
         <div class="search-hero-wrap">
           <div class="search-mode-pills" role="tablist">
             <button type="button" class="mode-pill active" data-search-mode="all">⚡ Instant</button>
@@ -111,16 +113,34 @@
         <div class="segmented-hub" id="homeCards">
           <section class="segment-container tone-hot" id="cardHotNews">
             <div class="segment-header"><div><span class="segment-tag">BREAKING PULSE</span><h3>🔥 Hot News</h3></div><span class="mastery-pill" id="masteryBadge">Explorer</span></div>
+            <div class="news-cat-pills" id="hotNewsCats">
+              <button type="button" class="mini-pill active" data-hot-cat="hot">Hot</button>
+              <button type="button" class="mini-pill" data-hot-cat="fashion">Fashion</button>
+              <button type="button" class="mini-pill" data-hot-cat="education">Education</button>
+              <button type="button" class="mini-pill" data-hot-cat="local">Local</button>
+              <button type="button" class="mini-pill" data-hot-cat="nation">Religion</button>
+              <button type="button" class="mini-pill" data-hot-cat="world">Global</button>
+            </div>
             <div id="hotNewsList" class="loading-text">Loading hot headlines…</div>
           </section>
 
           <section class="segment-container tone-news" id="cardNews">
             <div class="segment-header">
               <div><span class="segment-tag">TAILORED FEED</span><h3>📰 News</h3></div>
-              <div class="news-cat-pills">
+              <div class="news-cat-pills" id="homeNewsCats">
                 <button type="button" class="mini-pill active" data-news-cat="general">All</button>
+                <button type="button" class="mini-pill" data-news-cat="local">Local</button>
+                <button type="button" class="mini-pill" data-news-cat="world">Global</button>
                 <button type="button" class="mini-pill" data-news-cat="technology">Tech</button>
                 <button type="button" class="mini-pill" data-news-cat="science">Science</button>
+                <button type="button" class="mini-pill" data-news-cat="education">Education</button>
+                <button type="button" class="mini-pill" data-news-cat="fashion">Fashion</button>
+                <button type="button" class="mini-pill" data-news-cat="nation">Religion</button>
+                <button type="button" class="mini-pill" data-news-cat="sports">Sports</button>
+              </div>
+              <div class="news-live-search" style="display:flex;gap:0.35rem;margin:0.4rem 0;">
+                <input type="text" id="homeNewsQuery" class="search-input" placeholder="Search news by name or topic…" maxlength="120" style="flex:1;min-height:36px;font-size:0.85rem;">
+                <button type="button" class="btn btn-sm" id="btnHomeNewsSearch" title="Search news"><i class="fa fa-search"></i></button>
               </div>
             </div>
             <button type="button" class="segment-action-btn" id="btnOpenNewsScreen" data-go-screen="news" style="margin:0.5rem 0;">Open full news →</button>
@@ -138,7 +158,7 @@
           </section>
 
           <section class="segment-container segment-wide tone-video" id="homeVideoFeed">
-            <div class="segment-header"><div><span class="segment-tag">CURATED WATCH</span><h3>🎬 Videos</h3></div><span class="segment-subtext" id="prayerList"></span></div>
+            <div class="segment-header"><div><span class="segment-tag">LOMIPLAY</span><h3>🎮 Lomiplay</h3></div><span class="segment-subtext" id="prayerList"></span></div>
             <div id="homeVideoList" class="video-cards-grid"></div>
           </section>
         </div>

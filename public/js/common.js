@@ -66,6 +66,10 @@ function switchToWorkspace(workspace) {
   // Workspace‑specific initialisation
   switch (workspace) {
     case 'home':
+      {
+        const b = document.getElementById('lomiverseBanner');
+        if (b) b.textContent = 'You are now inside the Lomiverse';
+      }
       if (typeof loadHomeCards === 'function') loadHomeCards();
       break;
     case 'games':
@@ -765,7 +769,7 @@ document.querySelectorAll('[data-launch-mode]').forEach(btn => {
       if (mode === 'map') switchToWorkspace('map');
       else if (mode === 'folder') switchToWorkspace('vault');
       else if (mode === 'research' || mode === 'learn') switchToWorkspace('researchLearn');
-      else if (mode === 'videos') document.getElementById('scrapingbeeSection')?.scrollIntoView({ behavior: 'smooth' });
+      else if (mode === 'videos') { const v = document.getElementById('scrapingbeeSection'); if (v) { switchToWorkspace('home'); setTimeout(() => v.scrollIntoView({ behavior: 'smooth' }), 200); } }
       else if (mode === 'news') switchToWorkspace('news');
     }, 250);
   });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lominii-v10-map';
+const CACHE_NAME = 'lominii-v11-home-switches';
 const STATIC_ASSETS = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {

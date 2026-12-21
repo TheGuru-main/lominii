@@ -470,8 +470,42 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btnResultsSearch")?.addEventListener("click", () => performSearch(document.getElementById("resultsSearchInput")?.value));
   document.getElementById("btnStudioExplore")?.addEventListener("click", () => performSearch(document.getElementById("studioTopicInput")?.value));
   ["searchInput", "resultsSearchInput", "studioTopicInput"].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener("keypress", e => { if (e.key === "Enter" && !e.isComposing) performSearch(el.value); }); });
-  document.querySelectorAll("[data-search-mode]").forEach(p => p.addEventListener("click", () => { document.querySelectorAll("[data-search-mode]").forEach(x => x.classList.remove("active")); p.classList.add("active"); currentSearchMode = p.dataset.searchMode || "all"; LominiiTelemetry.track("mode_switch", { topic: currentSearchMode }); }));
-  document.querySelectorAll("[data-news-cat]").forEach(p => p.addEventListener("click", () => { document.querySelectorAll("[data-news-cat]").forEach(x => x.classList.remove("active")); p.classList.add("active"); loadNewsBucket(p.dataset.newsCat || "general", "newsList"); }));
+  document.querySelectorAll("[data-search-mode]").forEach(p => p.addEventListener("click", () => {
+    document.querySelectorAll("[data-search-mode]").forEach(x => x.classList.remove("active"));
+    p.classList.add("active");
+    currentSearchMode = p.dataset.searchMode || "all";
+    if (window.LominiiTelemetry) LominiiTelemetry.track("mode_switch", { topic: currentSearchMode });
+    // Real switches — not decoration
+    if (currentSearchMode === "news") {
+      if (typeof switchToWorkspace === "function") switchToWorkspace("news");
+    } else if (currentSearchMode === "research" || currentSearchMode === "learn") {
+      if (typeof switchToWorkspace === "function") switchToWorkspace("researchLearn");
+    } else {
+      if (typeof switchToWorkspace === "function") switchToWorkspace("home");
+      document.getElementById("searchInput")?.focus();
+    }
+  }));
+  document.querySelectorAll("[data-news-cat]").forEach(p => p.addEventListener("click", () => {
+    document.querySelectorAll("[data-news-cat]").forEach(x => x.classList.remove("active"));
+    p.classList.add("active");
+    loadNewsBucket(p.dataset.newsCat || "general", "newsList");
+  }));
+  document.querySelectorAll("[data-hot-cat]").forEach(p => p.addEventListener("click", () => {
+    document.querySelectorAll("[data-hot-cat]").forEach(x => x.classList.remove("active"));
+    p.classList.add("active");
+    loadNewsBucket(p.dataset.hotCat || "hot", "hotNewsList");
+  }));
+  document.getElementById("btnHomeNewsSearch")?.addEventListener("click", () => {
+    const q = (document.getElementById("homeNewsQuery")?.value || "").trim();
+    if (!q) return;
+    if (typeof switchToWorkspace === "function") switchToWorkspace("news");
+    setTimeout(() => {
+      if (typeof performSearch === "function") performSearch(q + " news");
+    }, 200);
+  });
+  document.getElementById("homeNewsQuery")?.addEventListener("keypress", (e) => {
+    if (e.key === "Enter") document.getElementById("btnHomeNewsSearch")?.click();
+  });
   document.getElementById("btnMapPlaceSearch")?.addEventListener("click", async () => { const q = (document.getElementById("mapPlaceInput")?.value || "").trim(); if (!q) return; const hit = await _geocodeAndRenderMap("fullInteractiveMap", q, 13); const s = document.getElementById("mapCoordSummary"); if (s && hit) s.textContent = `${hit.display} (${hit.lat.toFixed(4)}, ${hit.lon.toFixed(4)})`; });
   document.getElementById("btnGrantFolderAccess")?.addEventListener("click", async () => {
     if (typeof window.showDirectoryPicker === "function") { try { const dir = await window.showDirectoryPicker(); _vaultEntries = []; await _scanDirectoryRecursive(dir, dir.name, 0); document.getElementById("vaultPermissionPrompt").style.display = "none"; document.getElementById("vaultExplorerBody").style.display = "block"; _renderVaultFiles(); return; } catch (_) {} }
