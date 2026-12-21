@@ -233,7 +233,8 @@ async def _scrapingbee_search(client: httpx.AsyncClient, query: str) -> list[dic
     """Call ScrapingBee only with a fixed search-provider URL, never a user URL."""
     if not SCRAPINGBEE_API_KEY:
         return []
-    search_url = "https://www.google.com/search?" + urlencode({"q": query})
+    # Prefer DuckDuckGo HTML — Google requires custom_google=True (20 credits/req)
+    search_url = "https://html.duckduckgo.com/html/?" + urlencode({"q": query})
     try:
         response = await client.get("https://app.scrapingbee.com/api/v1/", params={
             "api_key": SCRAPINGBEE_API_KEY, "url": search_url,
@@ -248,13 +249,22 @@ async def _scrapingbee_search(client: httpx.AsyncClient, query: str) -> list[dic
         return []
 
 
+def _sanitize_gnews_q(query: str) -> str:
+    """GNews rejects broken quotes/operators; keep plain words."""
+    q = re.sub(r"[\"\\(){}[\]|]", " ", query or "")
+    q = re.sub(r"\b(AND|OR|NOT)\b", " ", q, flags=re.I)
+    q = re.sub(r"\s+", " ", q).strip()
+    return (q[:180] or "news")
+
+
 async def _gnews_search(client: httpx.AsyncClient, query: str, lang: str) -> list[dict]:
     if not GNEWS_API_KEY:
         return []
     language = lang if lang in {"en", "fr", "de"} else "en"
     try:
+        q = _sanitize_gnews_q(query)
         response = await client.get("https://gnews.io/api/v4/search", params={
-            "q": query, "lang": language, "max": 6, "apikey": GNEWS_API_KEY,
+            "q": q, "lang": language, "max": 6, "apikey": GNEWS_API_KEY,
         })
         if response.status_code != 200:
             print(f"GNews returned HTTP {response.status_code}: {response.text[:160]!r}")

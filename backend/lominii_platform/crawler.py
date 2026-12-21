@@ -370,8 +370,9 @@ async def seed_first_party_pages(db) -> int:
     n = 0
     for seed in SITE_SEEDS:
         url = normalize_url(seed.get("url") or "")
-        if not url or not is_safe_public_url(url):
-            print(f"seed skip unsafe: {url!r}")
+        # First-party list is trusted; skip public-IP DNS gate (fails on some hosts)
+        if not url or not url.startswith(("http://", "https://")):
+            print(f"seed skip bad url: {url!r}")
             continue
         title = (seed.get("title") or url)[:300]
         meta_text = metadata_document(seed)

@@ -10,6 +10,7 @@ from .notifications import broadcast_notification
 
 
 API_KEY = os.getenv("SPORTMONK_API_KEY", "")
+SPORTMONK_ENABLED = os.getenv("SPORTMONK_ENABLED", "0").strip().lower() in {"1", "true", "yes", "on"}
 LIVESCORE_URL = os.getenv(
     "SPORTMONK_LIVE_URL",
     "https://api.sportmonks.com/v3/football/livescores/inplay",
@@ -264,6 +265,10 @@ async def check_live_updates():
 
 
 async def start_webhook_proxy_loop():
+    if not SPORTMONK_ENABLED or not API_KEY:
+        print("Sportmonks loop disabled (set SPORTMONK_ENABLED=1 and SPORTMONK_API_KEY to enable)")
+        return
+
     """Poll Sportmonks continuously without stopping FastAPI startup."""
     print(f"[{datetime.now()}] Sportmonks live-score proxy started.")
 
