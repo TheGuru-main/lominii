@@ -134,6 +134,24 @@ async def startup():
         from lominii_platform.crawler import run_autonomous_web_crawler
         asyncio.create_task(run_autonomous_web_crawler())
         print("Autonomous web crawler task started")
+
+    try:
+        from lominii_platform.database import async_session
+        from lominii_platform.crawler import seed_first_party_pages
+        async def _boot_first_party_seed():
+            import asyncio
+            await asyncio.sleep(8)
+            try:
+                async with async_session() as db:
+                    n = await seed_first_party_pages(db)
+                    await db.commit()
+                    print(f"Boot first-party seed complete: {n} pages")
+            except Exception as exc:
+                print(f"Boot first-party seed failed: {type(exc).__name__}: {exc}")
+        asyncio.create_task(_boot_first_party_seed())
+    except Exception as exc:
+        print(f"Boot first-party seed not scheduled: {exc}")
+
     except Exception as exc:
         print(f"Autonomous web crawler not started: {exc}")
 

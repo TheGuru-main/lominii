@@ -371,6 +371,7 @@ async def seed_first_party_pages(db) -> int:
     for seed in SITE_SEEDS:
         url = normalize_url(seed.get("url") or "")
         if not url or not is_safe_public_url(url):
+            print(f"seed skip unsafe: {url!r}")
             continue
         title = (seed.get("title") or url)[:300]
         meta_text = metadata_document(seed)
@@ -416,9 +417,12 @@ async def run_autonomous_web_crawler() -> None:
         got = (await conn.execute(text("SELECT pg_try_advisory_lock(7740011999)"))).scalar()
         await conn.commit()
         if not got:
+            print("Autonomous crawler: advisory lock not acquired; another runner holds it")
             await conn.close()
             return
-    except Exception:
+        print("Autonomous crawler: lock acquired, loop starting")
+    except Exception as exc:
+        print(f"Autonomous crawler: lock/setup failed: {type(exc).__name__}: {exc}")
         return
 
     frontier: deque[str] = deque()
