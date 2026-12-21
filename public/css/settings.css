@@ -68,3 +68,22 @@
   cursor: pointer;
   margin-top: 0.5rem;
 }
+/* Hard hide unless opened — fixes settings leaking into header on PWA */
+#settingsPanel.settings-panel {
+  position: fixed !important;
+  top: 0 !important;
+  right: -100% !important;
+  width: min(100%, 420px) !important;
+  height: 100vh !important;
+  z-index: 400 !important;
+  display: flex !important;
+  visibility: hidden;
+  pointer-events: none;
+  background: #0f172a !important;
+  color: #e2e8f0;
+}
+#settingsPanel.settings-panel.open {
+  right: 0 !important;
+  visibility: visible;
+  pointer-events: auto;
+}

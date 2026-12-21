@@ -27,28 +27,60 @@ def _identity_from_header(authorization: str | None) -> str:
     return str(payload.get("sub") or "guest") if payload else "guest"
 
 async def _live_news_fallback(query_topic: str) -> list[dict]:
+    """Fetch live news via GNews top-headlines/search or ScrapingBee when DB cache is empty."""
     now = time.monotonic()
-    if not NEWS_PAID_TIER and (now - _NEWS_LAST_FETCH.get(query_topic, 0.0)) < NEWS_FREE_COOLDOWN:
+    key = (query_topic or "general").strip().lower()[:80] or "general"
+    if not NEWS_PAID_TIER and (now - _NEWS_LAST_FETCH.get(key, 0.0)) < NEWS_FREE_COOLDOWN:
         return []
-    _NEWS_LAST_FETCH[query_topic] = now
-    """Fetch live news via GNews or ScrapingBee when DB cache is empty."""
+    _NEWS_LAST_FETCH[key] = now
     articles: list[dict] = []
-    async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=3.0)) as client:
+    topic_map = {
+        "hot": "breaking-news", "general": "nation", "technology": "technology",
+        "science": "science", "business": "business", "sports": "sports",
+        "world": "world", "entertainment": "entertainment", "health": "health",
+    }
+    g_topic = topic_map.get(key, None)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=4.0)) as client:
         if GNEWS_API_KEY:
             try:
-                r = await client.get("https://gnews.io", params={"topic": "breaking-news", "lang": "en", "max": 8, "apikey": GNEWS_API_KEY})
+                if g_topic:
+                    r = await client.get(
+                        "https://gnews.io/api/v4/top-headlines",
+                        params={"topic": g_topic, "lang": "en", "max": 10, "apikey": GNEWS_API_KEY},
+                    )
+                else:
+                    q = key.replace("-", " ")
+                    r = await client.get(
+                        "https://gnews.io/api/v4/search",
+                        params={"q": q, "lang": "en", "max": 10, "apikey": GNEWS_API_KEY},
+                    )
                 if r.status_code == 200:
-                    for a in r.json().get("articles", [])[:8]:
+                    for a in r.json().get("articles", [])[:10]:
                         if a.get("title") and a.get("url"):
-                            articles.append({"title": a["title"], "url": a["url"], "source": (a.get("source") or {}).get("name", "GNews"), "published_at": a.get("publishedAt")})
-            except Exception:
-                pass
+                            src = a.get("source") or {}
+                            articles.append({
+                                "title": a["title"],
+                                "url": a["url"],
+                                "source": src.get("name", "GNews") if isinstance(src, dict) else str(src),
+                                "published_at": a.get("publishedAt"),
+                                "image": a.get("image"),
+                            })
+                else:
+                    print(f"GNews home fallback HTTP {r.status_code}: {r.text[:120]!r}")
+            except Exception as exc:
+                print(f"GNews home fallback failed: {exc}")
         if not articles:
-            web = await search_router._scrapingbee_search(client, f"{query_topic} latest news")
-            for w in web[:8]:
-                articles.append({"title": w["title"], "url": w["url"], "source": w.get("source", "Live Web")})
+            try:
+                web = await search_router._scrapingbee_search(client, f"{key} latest news")
+                for w in web[:8]:
+                    articles.append({"title": w["title"], "url": w["url"], "source": w.get("source", "Live Web")})
+            except Exception as exc:
+                print(f"news web fallback failed: {exc}")
     for art in articles[:5]:
-        index_into_memory_grid(url=art["url"], title=art["title"], content=art["title"], language="en", metadata={"source": "live_news"})
+        try:
+            index_into_memory_grid(url=art["url"], title=art["title"], content=art["title"], language="en", metadata={"source": "live_news"})
+        except Exception:
+            pass
     return articles
 
 @router.get("/api/trending")
@@ -92,7 +124,18 @@ async def get_news(category: str = "general", authorization: str | None = Header
         hit = next((t for t in topics if len(t) >= 3 and t in low), "")
         art["context_note"] = f"Matched to your activity in {hit}" if hit else ("Trending headline" if requested == "hot" else "Verified briefing")
 
-    return {"category": requested, "mastery_level": profile.get("mastery_level", "explorer"), "articles": articles[:10]}
+    if articles:
+        try:
+            row = (await db.execute(select(NewsCache).where(NewsCache.category == requested).limit(1))).scalar_one_or_none()
+            if row is None:
+                row = NewsCache(category=requested, articles=articles[:20])
+                db.add(row)
+            else:
+                row.articles = articles[:20]
+            await db.commit()
+        except Exception:
+            await db.rollback()
+    return {"category": requested, "mastery_level": profile.get("mastery_level", "explorer"), "articles": articles[:20]}
 
 @router.get("/api/home/insights")
 async def get_home_insights(authorization: str | None = Header(default=None)):
