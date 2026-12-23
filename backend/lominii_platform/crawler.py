@@ -460,6 +460,38 @@ async def seed_first_party_pages(db) -> int:
         await asyncio.sleep(1.0)
     return n
 
+
+async def seed_knowledge_wiki(db, limit: int = 24) -> int:
+    """Pull Wikipedia summaries for knowledge domains and ingest to grid."""
+    from lominii_platform.knowledge_seeds import all_topic_titles
+    from lominii_platform.wikipedia import search_wikipedia
+    from lominii_platform.ingest import ingest_page
+    n = 0
+    for title in all_topic_titles()[:limit]:
+        try:
+            hits = await search_wikipedia(title, lang="en", limit=1)
+            if not hits:
+                continue
+            h = hits[0]
+            url = h.get("url") or f"https://en.wikipedia.org/wiki/{title.replace(' ', '_')}"
+            content = f"{h.get('title') or title}\n{h.get('extract') or ''}"
+            if len(content) < 40:
+                continue
+            await ingest_page(
+                db,
+                url=url,
+                title=h.get("title") or title,
+                content=content[:20000],
+                out_links=[],
+                payload={"source": "wikipedia_seed", "kind": "knowledge"},
+                media_type="article",
+            )
+            n += 1
+            await asyncio.sleep(0.8)
+        except Exception as exc:
+            print(f"wiki seed skip {title}: {type(exc).__name__}: {exc}")
+    return n
+
 async def run_autonomous_web_crawler() -> None:
     if os.getenv("AUTONOMOUS_CRAWLER_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
         return

@@ -3,7 +3,7 @@ import asyncio
 from urllib.parse import quote
 import httpx
 
-SUPPORTED_WIKI_LANGUAGES = {"en", "fr", "de"}
+SUPPORTED_WIKI_LANGUAGES = {"en", "fr", "de", "es", "ar", "yo", "sw", "ha", "ig"}
 
 async def search_wikipedia(query: str, lang: str = "en", limit: int = 3) -> list[dict]:
     """Search the selected language's Wikipedia; source failure returns an empty list."""
@@ -37,7 +37,7 @@ async def search_wikipedia(query: str, lang: str = "en", limit: int = 3) -> list
                     summary = summary_response.json()
                     urls = summary.get("content_urls", {}).get("desktop", {})
                     return {"title": summary.get("title") or title,
-                            "extract": (summary.get("extract") or "")[:500],
+                            "extract": (summary.get("extract") or "")[:1200],
                             "url": urls.get("page") or "", "source": "Wikipedia"}
                 except Exception:
                     return None
