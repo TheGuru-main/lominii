@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import os
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
@@ -155,19 +155,24 @@ async def gather_candidates(db, lang: str, want: int, extra_words=()) -> list[st
     take(row[0] for row in rows)
 
     fresh: list[str] = []
-    cutoff = datetime.utcnow() - timedelta(days=MISS_DAYS)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=MISS_DAYS)
     for start in range(0, len(ordered), 400):
         chunk = ordered[start:start + 400]
         known = {row[0] for row in await _rows(db, select(DictionaryGridEntry.normalized_word).where(
             DictionaryGridEntry.language == lang,
             DictionaryGridEntry.normalized_word.in_(chunk)))}
-        missed = {
-            str(row[0]).split(":", 1)[-1]
-            for row in await _rows(db, select(DictionaryCache.word, DictionaryCache.cached_at).where(
+        missed = set()
+        for row in await _rows(db, select(DictionaryCache.word, DictionaryCache.cached_at).where(
                 DictionaryCache.word.in_([f"{lang}:{word}" for word in chunk]),
-                func.coalesce(DictionaryCache.definition, "") == ""))
-            if row[1] and row[1] > cutoff
-        }
+                func.coalesce(DictionaryCache.definition, "") == "")):
+            ts = row[1]
+            if not ts:
+                continue
+            if getattr(ts, "tzinfo", None) is None:
+                ts = ts.replace(tzinfo=timezone.utc)
+            cut = cutoff if cutoff.tzinfo else cutoff.replace(tzinfo=timezone.utc)
+            if ts > cut:
+                missed.add(str(row[0]).split(":", 1)[-1])
         fresh += [word for word in chunk if word not in known and word not in missed]
         if len(fresh) >= want:
             break
@@ -268,7 +273,7 @@ async def persist_batch(lang: str, found: list, missed: list) -> int:
                 await search_router._rebuild_dictionary_lexical_indexes(db, entry)
                 index_into_memory_grid(url=item.get("source_url") or f"lominii://dict/{lang}/{quote(item['word'], safe='')}", title=item["word"], content=f"{item['word']} ({item.get('part_of_speech') or lang}): {item['definition']}", language=lang, metadata={"source": item.get("source", "seeder"), "kind": "dictionary"})
                 saved += 1
-            now = datetime.utcnow()
+            now = datetime.now(timezone.utc)
             for word in missed:
                 key = f"{lang}:{word}"[:255]
                 row = (await db.execute(select(DictionaryCache).where(DictionaryCache.word == key))).scalar_one_or_none()
@@ -328,7 +333,7 @@ async def seed_language(client: httpx.AsyncClient, lang: str) -> int:
     saved = await persist_batch(lang, found, missed)
     stats["indexed"] += saved
     stats["no_entry"] += len(missed)
-    STATE["last_batch_at"] = datetime.utcnow().isoformat(timespec="seconds") + "Z"
+    STATE["last_batch_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds") + "Z"
     return 1 if limited else saved + len(missed)
 
 async def _acquire_lock():
