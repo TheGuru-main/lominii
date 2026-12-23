@@ -309,7 +309,8 @@ def _extract_title_and_text(html_doc: str) -> tuple[str, str]:
     return title[:300], text_only[:40000]
 
 async def _collect_external_urls_and_prune_cache(db) -> list[str]:
-    from sqlalchemy import delete, select
+    """Collect frontier URLs. Never leave the session in an aborted transaction."""
+    from sqlalchemy import delete, select, text as sql_text
     from lominii_platform.models.crawler import CrawlerPage
     from lominii_platform.models.search import NewsArticle, NewsCache, SearchCache
 
@@ -317,33 +318,87 @@ async def _collect_external_urls_and_prune_cache(db) -> list[str]:
     daily_cutoff = datetime.utcnow() - timedelta(hours=DAILY_RECRAWL_HOURS)
     cache_cutoff = datetime.utcnow() - timedelta(days=CACHE_PURGE_DAYS)
 
-    # 1. Delete stale cache entries older than 2 weeks (14 days) so fresh data replaces them
-    await db.execute(delete(SearchCache).where(SearchCache.cached_at < cache_cutoff))
-    await db.execute(delete(NewsCache).where(NewsCache.cached_at < cache_cutoff))
+    async def _safe(label, coro):
+        try:
+            return await coro
+        except Exception as exc:
+            print(f"crawler collect skip {label}: {type(exc).__name__}: {exc}")
+            try:
+                await db.rollback()
+            except Exception:
+                pass
+            return None
 
-    # 2. Daily recrawl of already-indexed pages older than 24h
-    for u in (await db.execute(select(CrawlerPage.url).where(CrawlerPage.last_crawled < daily_cutoff).order_by(CrawlerPage.last_crawled.asc()).limit(25))).scalars().all():
-        if u:
-            urls.append(u)
+    # Prune caches independently so one failure cannot abort the whole cycle
+    await _safe(
+        "prune SearchCache",
+        db.execute(delete(SearchCache).where(SearchCache.cached_at < cache_cutoff)),
+    )
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
 
-    # 3. All external links from NewsArticle, NewsCache, SearchCache, and outbound links
-    for u in (await db.execute(select(NewsArticle.url).order_by(NewsArticle.id.desc()).limit(50))).scalars().all():
-        if u:
-            urls.append(u)
-    for arts in (await db.execute(select(NewsCache.articles).limit(20))).scalars().all():
-        for a in (arts or []):
-            if isinstance(a, dict) and a.get("url"):
-                urls.append(a["url"])
-    for res in (await db.execute(select(SearchCache.result).order_by(SearchCache.cached_at.desc()).limit(30))).scalars().all():
-        if isinstance(res, dict):
-            for bucket in ("web_results", "news", "wikipedia", "crawler_results"):
-                for item in (res.get(bucket) or []):
-                    if isinstance(item, dict) and item.get("url"):
-                        urls.append(item["url"])
-    for links in (await db.execute(select(CrawlerPage.out_links).order_by(CrawlerPage.last_crawled.desc()).limit(30))).scalars().all():
-        for lk in (links or [])[:8]:
-            if lk:
-                urls.append(lk)
+    await _safe(
+        "prune NewsCache",
+        db.execute(delete(NewsCache).where(NewsCache.cached_at < cache_cutoff)),
+    )
+    try:
+        await db.commit()
+    except Exception:
+        await db.rollback()
+
+    res = await _safe(
+        "stale pages",
+        db.execute(
+            select(CrawlerPage.url)
+            .where(CrawlerPage.last_crawled < daily_cutoff)
+            .order_by(CrawlerPage.last_crawled.asc())
+            .limit(25)
+        ),
+    )
+    if res is not None:
+        for u in res.scalars().all():
+            if u:
+                urls.append(u)
+
+    res = await _safe(
+        "news urls",
+        db.execute(select(NewsArticle.url).order_by(NewsArticle.id.desc()).limit(50)),
+    )
+    if res is not None:
+        for u in res.scalars().all():
+            if u:
+                urls.append(u)
+
+    res = await _safe("news cache arts", db.execute(select(NewsCache.articles).limit(20)))
+    if res is not None:
+        for arts in res.scalars().all():
+            for a in (arts or []):
+                if isinstance(a, dict) and a.get("url"):
+                    urls.append(a["url"])
+
+    res = await _safe(
+        "search cache",
+        db.execute(select(SearchCache.result).order_by(SearchCache.cached_at.desc()).limit(30)),
+    )
+    if res is not None:
+        for row in res.scalars().all():
+            if isinstance(row, dict):
+                for bucket in ("web_results", "news", "wikipedia", "crawler_results"):
+                    for item in (row.get(bucket) or []):
+                        if isinstance(item, dict) and item.get("url"):
+                            urls.append(item["url"])
+
+    res = await _safe(
+        "out_links",
+        db.execute(select(CrawlerPage.out_links).order_by(CrawlerPage.last_crawled.desc()).limit(30)),
+    )
+    if res is not None:
+        for links in res.scalars().all():
+            for lk in (links or [])[:8]:
+                if lk:
+                    urls.append(lk)
 
     return list(dict.fromkeys(urls))
 
@@ -430,53 +485,68 @@ async def run_autonomous_web_crawler() -> None:
     visited_today: set[str] = set()
     try:
         while True:
-            async with async_session() as db:
-                # Priority: first-party architectures (always ahead of open web)
-                try:
-                    from lominii_platform.site_seeds import seed_urls
-                    for u in reversed(seed_urls()):
-                        nu = normalize_url(u)
-                        if nu and nu not in visited_today:
-                            frontier.appendleft(nu)
-                except Exception as exc:
-                    print(f"site seed frontier skip: {exc}")
-                # Re-ingest metadata/docs for own sites every cycle while under budget
-                stored = await _stored_crawl_text_bytes(db)
-                if stored < CRAWLER_TEXT_BUDGET_BYTES:
+            batch = 0
+            try:
+                async with async_session() as db:
                     try:
-                        seeded = await seed_first_party_pages(db)
-                        if seeded:
-                            print(f"First-party seeds ingested: {seeded}")
-                            await db.commit()
+                        from lominii_platform.site_seeds import seed_urls
+                        for u in reversed(seed_urls()):
+                            nu = normalize_url(u)
+                            if nu and nu not in visited_today:
+                                frontier.appendleft(nu)
                     except Exception as exc:
-                        print(f"First-party seed ingest error: {exc}")
-                for u in await _collect_external_urls_and_prune_cache(db):
-                    if u not in visited_today:
-                        frontier.append(u)
-                stored = await _stored_crawl_text_bytes(db)
-                if stored >= CRAWLER_TEXT_BUDGET_BYTES:
-                    print(f"Crawler text budget reached: {stored} bytes; skip batch")
-                batch = 0
-                while frontier and batch < 10 and stored < CRAWLER_TEXT_BUDGET_BYTES:
-                    target = normalize_url(frontier.popleft())
-                    if not target or target in visited_today or not is_safe_public_url(target):
-                        continue
-                    visited_today.add(target)
-                    html_doc, links = await fetch_and_parse(target)
-                    if not html_doc:
-                        continue
-                    title, plain_text = _extract_title_and_text(html_doc)
-                    if len(plain_text) < 120:
-                        continue
-                    await ingest_page(db, url=target, title=title or target, content=plain_text, out_links=links)
-                    for lk in links[:10]:
-                        if lk not in visited_today:
-                            frontier.append(lk)
-                    batch += 1
-                    await asyncio.sleep(2.0)
-                await db.commit()
-                if batch > 0:
-                    persist_memory_grid_to_b2()
+                        print(f"site seed frontier skip: {exc}")
+                    stored = await _stored_crawl_text_bytes(db)
+                    if stored < CRAWLER_TEXT_BUDGET_BYTES:
+                        try:
+                            seeded = await seed_first_party_pages(db)
+                            if seeded:
+                                print(f"First-party seeds ingested: {seeded}")
+                                await db.commit()
+                        except Exception as exc:
+                            print(f"First-party seed ingest error: {type(exc).__name__}: {exc}")
+                            await db.rollback()
+                    try:
+                        for u in await _collect_external_urls_and_prune_cache(db):
+                            if u not in visited_today:
+                                frontier.append(u)
+                    except Exception as exc:
+                        print(f"frontier collect error: {type(exc).__name__}: {exc}")
+                        await db.rollback()
+                    stored = await _stored_crawl_text_bytes(db)
+                    if stored >= CRAWLER_TEXT_BUDGET_BYTES:
+                        print(f"Crawler text budget reached: {stored} bytes; skip batch")
+                    batch = 0
+                    while frontier and batch < 10 and stored < CRAWLER_TEXT_BUDGET_BYTES:
+                        target = normalize_url(frontier.popleft())
+                        if not target or target in visited_today or not is_safe_public_url(target):
+                            continue
+                        visited_today.add(target)
+                        html_doc, links = await fetch_and_parse(target)
+                        if not html_doc:
+                            continue
+                        title, plain_text = _extract_title_and_text(html_doc)
+                        if len(plain_text) < 120:
+                            continue
+                        try:
+                            await ingest_page(db, url=target, title=title or target, content=plain_text, out_links=links)
+                            await db.commit()
+                        except Exception as exc:
+                            print(f"ingest error {target}: {type(exc).__name__}: {exc}")
+                            await db.rollback()
+                            continue
+                        for lk in links[:10]:
+                            if lk not in visited_today:
+                                frontier.append(lk)
+                        batch += 1
+                        await asyncio.sleep(2.0)
+                    if batch > 0:
+                        try:
+                            persist_memory_grid_to_b2()
+                        except Exception as exc:
+                            print(f"grid persist skip: {exc}")
+            except Exception as cycle_exc:
+                print(f"crawler cycle error: {type(cycle_exc).__name__}: {cycle_exc}")
             if len(visited_today) > 15000:
                 visited_today.clear()
             await asyncio.sleep(45 if batch else 180)
