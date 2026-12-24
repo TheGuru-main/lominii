@@ -151,6 +151,13 @@ async def startup():
                     n = await seed_first_party_pages(db)
                     await db.commit()
                     print(f"Boot first-party seed complete: {n} pages")
+                    try:
+                        from lominii_platform.crawler import seed_knowledge_wiki
+                        k = await seed_knowledge_wiki(db, limit=20)
+                        await db.commit()
+                        print(f"Boot knowledge wiki seed: {k}")
+                    except Exception as kexc:
+                        print(f"Boot knowledge wiki seed failed: {type(kexc).__name__}: {kexc}")
             except Exception as exc:
                 print(f"Boot first-party seed failed: {type(exc).__name__}: {exc}")
         asyncio.create_task(_boot_first_party_seed())

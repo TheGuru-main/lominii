@@ -291,3 +291,57 @@
   -webkit-overflow-scrolling: touch;
   padding: 0.25rem 0;
 }
+
+
+/* Lomiverse always top, not competing with logo line */
+.lomiverse-banner {
+  order: -1;
+  width: 100%;
+  text-align: center;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  padding: 0.45rem 0.75rem;
+  margin: 0 0 0.6rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #0f766e33, #1d4ed833);
+  color: #a5f3fc;
+}
+#homeView { display: flex; flex-direction: column; }
+
+/* Capsules / mini-pills: equal height, no messy widths */
+.mini-pill, .mode-pill, .feature-capsule, .lomiplay-chip {
+  flex: 0 0 auto;
+  min-height: 2rem;
+  max-width: 100%;
+  white-space: nowrap;
+  padding: 0.35rem 0.75rem;
+  font-size: 0.8rem;
+  border-radius: 999px;
+  line-height: 1.2;
+}
+.news-cat-pills, .search-mode-pills, .lomiplay-flex {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+.lomiplay-flex {
+  margin: 0.5rem 0 0.75rem;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  -webkit-overflow-scrolling: touch;
+}
+.lomiplay-chip.active {
+  background: #2563eb;
+  color: #fff;
+}
+
+/* Map must have explicit height or Leaflet paints empty */
+.full-map-canvas, #fullInteractiveMap {
+  width: 100%;
+  height: min(62vh, 520px);
+  min-height: 280px;
+  border-radius: 12px;
+  background: #0b1220;
+  z-index: 1;
+}

@@ -650,3 +650,13 @@ window.initFullMapWorkspace = async function initFullMapWorkspace() {
     { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
   );
 };
+
+
+const HOT_NEWS_REFRESH_MS = 180000;
+if (!window._hotNewsTimer) {
+  window._hotNewsTimer = setInterval(function () {
+    if (document.getElementById("homeView") && document.getElementById("homeView").style.display !== "none") {
+      if (typeof loadNewsBucket === "function") loadNewsBucket("hot", "hotNewsList");
+    }
+  }, HOT_NEWS_REFRESH_MS);
+}

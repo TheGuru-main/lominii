@@ -187,6 +187,9 @@ async def get_trending(db: AsyncSession = Depends(get_db)):
         await db.rollback()
         return []
 
+HOT_TOPIC_SET = ("breaking-news", "nation", "world", "business", "technology", "sports", "science")
+HOT_REFRESH_SECONDS = 180
+
 @router.get("/api/news")
 async def get_news(category: str = "general", authorization: str | None = Header(default=None), db: AsyncSession = Depends(get_db)):
     requested = (category or "general").strip().lower()[:50]
@@ -208,8 +211,24 @@ async def get_news(category: str = "general", authorization: str | None = Header
         await db.rollback()
 
     if not articles:
-        topic_hint = requested if requested else "general"
-        articles = await _live_news_fallback(topic_hint)
+        if requested in ("hot", "breaking"):
+            # One headline per domain — not the same list as general
+            seen_titles = set()
+            for topic in HOT_TOPIC_SET:
+                batch = await _live_news_fallback(topic if topic != "breaking-news" else "hot")
+                for art in batch[:2]:
+                    t = (art.get("title") or "").strip().lower()
+                    if not t or t in seen_titles:
+                        continue
+                    seen_titles.add(t)
+                    art = dict(art)
+                    art["category_slide"] = topic
+                    articles.append(art)
+                    break  # 1 per category
+            articles = articles[:20]
+        else:
+            topic_hint = requested if requested else "general"
+            articles = await _live_news_fallback(topic_hint)
 
     for art in articles:
         low = str(art.get("title") or "").lower()

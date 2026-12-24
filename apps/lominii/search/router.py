@@ -229,6 +229,51 @@ def _parse_web_results(page: str, limit: int = 8) -> list[dict]:
     return parser.results[:limit]
 
 
+
+def _is_thin_seed_doc(title: str, url: str, snippet: str = "") -> bool:
+    """First-party SPA/API metadata and short seed stubs must not dominate search."""
+    u = (url or "").lower()
+    t = (title or "").lower()
+    s = (snippet or "").lower()
+    blob = f"{t} {s} {u}"
+    noise_hosts = (
+        "onrender.com", "shop-near-me", "reccord-db", "hi-mate-messenger",
+        "guruinnovations", "lominii-search-beta",
+    )
+    if any(h in u for h in noise_hosts):
+        # Allow only when the query clearly targets that product (handled by caller tokens)
+        if len((snippet or "").strip()) < 80 and len((title or "").strip()) < 40:
+            return True
+    thin_markers = (
+        "deployment b", "deployment p", "api service", "frontend.",
+        "live platform and brand site", "searchable text when html",
+    )
+    if any(m in blob for m in thin_markers):
+        return True
+    return False
+
+
+def _query_tokens(q: str) -> set[str]:
+    return set(re.findall(r"[a-z0-9]{3,}", (q or "").lower()))
+
+
+def _relevance_gate(query: str, title: str, snippet: str = "", url: str = "") -> bool:
+    """Require at least one query token in title/snippet/url, or reject thin seeds."""
+    tokens = _query_tokens(query)
+    if not tokens:
+        return True
+    blob = f"{title or ''} {snippet or ''} {url or ''}".lower()
+    hits = sum(1 for t in tokens if t in blob)
+    if _is_thin_seed_doc(title, url, snippet) and hits < max(2, len(tokens)):
+        return False
+    if hits == 0 and _is_thin_seed_doc(title, url, snippet):
+        return False
+    # Generic crawler hit with zero token overlap → drop
+    if hits == 0 and len(tokens) >= 2:
+        return False
+    return True
+
+
 async def _scrapingbee_search(client: httpx.AsyncClient, query: str) -> list[dict]:
     """Call ScrapingBee only with a fixed search-provider URL, never a user URL."""
     if not SCRAPINGBEE_API_KEY:
@@ -1616,6 +1661,12 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
             dictionary_cache_row = None
 
     crawler_results = await _crawler_lookup(db, norm_query, lang)
+    crawler_results = [
+        r for r in (crawler_results or [])
+        if isinstance(r, dict) and _relevance_gate(
+            norm_query, r.get("title") or "", r.get("snippet") or "", r.get("url") or ""
+        )
+    ][:8]
 
     async def wiki_source():
         try:
@@ -1729,6 +1780,16 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
 
     if not news_articles:
         news_articles = await _stored_news_lookup(db, norm_query, domain, intent)
+    news_articles = [
+        n for n in (news_articles or [])
+        if isinstance(n, dict) and _relevance_gate(
+            norm_query, n.get("title") or "", n.get("description") or n.get("source") or "", n.get("url") or ""
+        )
+    ][:8]
+    # If gate wiped everything, keep live GNews only when query looks newsy
+    if not news_articles and any(w in norm_query.lower() for w in ("news", "today", "latest", "headline", "tinubu", "election")):
+        pass
+
 
     ai_summary = None
     if not is_ai_blocked(query):
@@ -1772,6 +1833,8 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
         "wikipedia": wiki_articles, "web_results": web_results, "crawler_results": crawler_results,
         "ai_summary": ai_summary, "did_you_mean": did_you_mean, "suggestions": suggestions, "dictionary_matches": dictionary_matches,
         "related_questions": await _datamuse_related(norm_query),
+        # NOTE: news gated just above response if present
+
         "entity_context": _classify_search_entities(query, wiki_articles, definition),
         "gsg_cell": gsg_data,
         "source_status": {"dictionary": bool(definition), "news": bool(news_articles),

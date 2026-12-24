@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lominii-v12-news-settings';
+const CACHE_NAME = 'lominii-v13-noise-layout';
 const STATIC_ASSETS = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
