@@ -1832,6 +1832,8 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
     if marker["face"] == "L" and not (definition and is_single_dictionary_term):
         dictionary_matches = await _lexical_dictionary_matches(db, norm_query, lang)
 
+    video_hits = await _video_suggestions(db, norm_query, limit=6)
+
     response = {
         "query": query, "L": L, "Lsum": L, "uID": uid_chain, "S": S, "Ssum": S, "c": c,
         "primary_cell_col": primary["col"], "primary_cell_row": primary["row"],
@@ -1842,12 +1844,24 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
         "wikipedia": wiki_articles, "web_results": web_results, "crawler_results": crawler_results,
         "ai_summary": ai_summary, "did_you_mean": did_you_mean, "suggestions": suggestions, "dictionary_matches": dictionary_matches,
         "related_questions": await _datamuse_related(norm_query),
+
         # NOTE: news gated just above response if present
 
         "entity_context": _classify_search_entities(query, wiki_articles, definition),
         "gsg_cell": gsg_data,
         "source_status": {"dictionary": bool(definition), "news": bool(news_articles),
-            "wikipedia": bool(wiki_articles), "web": bool(web_results), "crawler": bool(crawler_results)},
+            "wikipedia": bool(wiki_articles), "web": bool(web_results), "crawler": bool(crawler_results),
+            "videos": bool(video_hits)},
+        "videos": video_hits,
+        "cognition": {
+            "intent": intent,
+            "domain": domain,
+            "query_signal": None,
+            "gsp_k": ctx.get("gsp_k"),
+            "gsp_d": ctx.get("gsp_d"),
+        },
+        "intent": intent,
+        "domain": domain,
     }
     if user:
         db.add(Search(user_id=user.id, query=query, gsp_cell=_cell_key(gsp)))
@@ -1889,10 +1903,43 @@ async def memory_grid_sync(limit: int = 500, db: AsyncSession = Depends(get_db))
 
 
 
+
+async def _video_suggestions(db: AsyncSession, query: str, limit: int = 6) -> list[dict]:
+    """Return video metadata already on the grid (media_type=video)."""
+    tokens = list(dict.fromkeys(re.findall(r"[a-z0-9]{3,}", (query or "").lower())))[:5]
+    out: list[dict] = []
+    try:
+        from lominii_platform.models.crawler import CrawlerPage
+        stmt = select(CrawlerPage).where(CrawlerPage.media_type == "video")
+        if tokens:
+            conds = []
+            for t in tokens:
+                conds.append(CrawlerPage.title.ilike(f"%{t}%"))
+                conds.append(CrawlerPage.content.ilike(f"%{t}%"))
+            stmt = stmt.where(or_(*conds))
+        stmt = stmt.order_by(CrawlerPage.last_crawled.desc()).limit(limit)
+        rows = (await db.execute(stmt)).scalars().all()
+        for row in rows:
+            payload = row.payload if isinstance(row.payload, dict) else {}
+            out.append({
+                "title": row.title or payload.get("title") or row.url,
+                "url": row.url,
+                "thumbnail": payload.get("thumbnail") or payload.get("thumbnail_url") or "",
+                "source": payload.get("source") or "LOMINII video index",
+                "author": payload.get("author") or "",
+            })
+    except Exception as exc:
+        print(f"video suggestions failed: {type(exc).__name__}: {exc}")
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+    return out
+
 async def _datamuse_related(query: str) -> list[str]:
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(4.0, connect=2.0)) as c:
-            r = await c.get(f"https://datamuse.com{quote(query, safe='')}&max=5")
+            r = await c.get("https://api.datamuse.com/words", params={"ml": query, "max": 5})
             if r.status_code == 200:
                 return [f"What is {item['word']}?" for item in r.json() if isinstance(item, dict) and item.get("word")][:5]
     except Exception:

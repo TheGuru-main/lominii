@@ -36,9 +36,14 @@ async def search_wikipedia(query: str, lang: str = "en", limit: int = 3) -> list
                         return None
                     summary = summary_response.json()
                     urls = summary.get("content_urls", {}).get("desktop", {})
+                    thumb = ""
+                    t = summary.get("thumbnail") or {}
+                    if isinstance(t, dict):
+                        thumb = t.get("source") or ""
                     return {"title": summary.get("title") or title,
                             "extract": (summary.get("extract") or "")[:1200],
-                            "url": urls.get("page") or "", "source": "Wikipedia"}
+                            "url": urls.get("page") or "", "source": "Wikipedia",
+                            "image": thumb, "thumbnail": thumb}
                 except Exception:
                     return None
             summaries = await asyncio.gather(*(fetch_summary(title) for title in titles),

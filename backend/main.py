@@ -156,6 +156,13 @@ async def startup():
                         k = await seed_knowledge_wiki(db, limit=20)
                         await db.commit()
                         print(f"Boot knowledge wiki seed: {k}")
+                    try:
+                        from lominii_platform.crawler import seed_video_metadata
+                        v = await seed_video_metadata(db, limit=10)
+                        await db.commit()
+                        print(f"Boot video metadata seed: {v}")
+                    except Exception as vexc:
+                        print(f"Boot video metadata seed failed: {type(vexc).__name__}: {vexc}")
                     except Exception as kexc:
                         print(f"Boot knowledge wiki seed failed: {type(kexc).__name__}: {kexc}")
             except Exception as exc:

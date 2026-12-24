@@ -492,6 +492,45 @@ async def seed_knowledge_wiki(db, limit: int = 24) -> int:
             print(f"wiki seed skip {title}: {type(exc).__name__}: {exc}")
     return n
 
+
+async def seed_video_metadata(db, limit: int = 12) -> int:
+    """Resolve video URLs → metadata → ingest_page(media_type=video)."""
+    from lominii_platform.video_meta import fetch_video_metadata
+    from lominii_platform.video_seeds import VIDEO_SEED_URLS
+    from lominii_platform.ingest import ingest_page
+    n = 0
+    for url in VIDEO_SEED_URLS[:limit]:
+        try:
+            meta = await fetch_video_metadata(url)
+            if not meta:
+                continue
+            title = meta.get("title") or url
+            content = "\n".join([
+                title,
+                meta.get("author") or "",
+                meta.get("url") or url,
+                "video educational media",
+            ])
+            await ingest_page(
+                db,
+                url=meta.get("url") or url,
+                title=title[:300],
+                content=content[:8000],
+                out_links=[],
+                payload={
+                    "source": meta.get("source") or "video_seed",
+                    "thumbnail": meta.get("thumbnail") or "",
+                    "author": meta.get("author") or "",
+                    "kind": "video",
+                },
+                media_type="video",
+            )
+            n += 1
+            await asyncio.sleep(0.6)
+        except Exception as exc:
+            print(f"video seed skip: {type(exc).__name__}: {exc}")
+    return n
+
 async def run_autonomous_web_crawler() -> None:
     if os.getenv("AUTONOMOUS_CRAWLER_ENABLED", "1").strip().lower() in {"0", "false", "no", "off"}:
         return

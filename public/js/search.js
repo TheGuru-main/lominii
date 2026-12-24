@@ -5,6 +5,16 @@ function escapeSearchHtml(value) {
   });
 }
 
+function resultThumb(item) {
+  const src = (item && (item.image || item.image_url || item.thumbnail || item.thumbnail_url)) || "";
+  if (!src) return { cls: "result-card no-thumb", img: "" };
+  return {
+    cls: "result-card",
+    img: '<img class="result-thumb" src="' + escapeSearchHtml(String(src)) +
+      '" alt="" loading="lazy" onerror="this.parentNode.classList.add(\'no-thumb\');this.remove()">'
+  };
+}
+
 function searchResultLink(item) {
   const title = escapeSearchHtml((item && (item.title || item.url)) || "Result");
   try {
@@ -121,115 +131,157 @@ function renderSearchResults(resultsDiv, query, data) {
   if (window.LominiiTelemetry && typeof LominiiTelemetry.startTopic === "function") {
     LominiiTelemetry.startTopic(query);
   }
+  if (!data.did_you_mean && Array.isArray(data.related_questions) && data.related_questions.length) {
+    data.did_you_mean = data.related_questions[0];
+  }
   const list = (v) => (Array.isArray(v) ? v : []);
   const news = list(data.news);
   const wikipedia = list(data.wikipedia);
   const webResults = list(data.web_results);
   const crawlerResults = list(data.crawler_results);
+  const videos = list(data.videos);
   const related = list(data.related_questions);
   const entityCtx = (data.entity_context && typeof data.entity_context === "object") ? data.entity_context : {};
   const person = entityCtx.person_details || null;
   const place = entityCtx.place_details || null;
-  const showDict = Boolean(entityCtx.show_dictionary && data.definition);
+  const showDict = Boolean(entityCtx.show_dictionary && data.definition) || Boolean(data.definition && data.dictionary);
   const dictionaryMatches = list(data.dictionary_matches).filter((i) => i && typeof i.word === "string" && i.word.trim());
   const didYouMean = typeof data.did_you_mean === "string" ? data.did_you_mean.trim() : "";
   const aiText = (typeof data.ai_summary === "string" ? data.ai_summary.trim() : "");
   const hasRealSynthesis = aiText && !/temporarily unavailable|try again shortly/i.test(aiText);
   const combinedWeb = [...crawlerResults, ...webResults];
   const hasSources = wikipedia.length > 0 || combinedWeb.length > 0;
+  const cog = (data.cognition && typeof data.cognition === "object") ? data.cognition : {};
+  const clientSignal = detectQuerySignal(query);
+  const intent = cog.intent || data.intent || "search";
+  const domain = cog.domain || data.domain || "general";
+  const signal = cog.query_signal || clientSignal;
 
   const tabs = ['<button type="button" class="mini-pill active" data-constituent="all">All</button>'];
-  if (hasRealSynthesis) tabs.push('<button type="button" class="mini-pill" data-constituent="synthesis">Synthesis</button>');
+  if (hasRealSynthesis || (wikipedia[0] && (wikipedia[0].extract || wikipedia[0].snippet))) {
+    tabs.push('<button type="button" class="mini-pill" data-constituent="synthesis">Synthesis</button>');
+  }
   if (news.length) tabs.push('<button type="button" class="mini-pill" data-constituent="news">News</button>');
   if (hasSources) tabs.push('<button type="button" class="mini-pill" data-constituent="sources">Sources</button>');
   if (place) tabs.push('<button type="button" class="mini-pill" data-constituent="places">Places</button>');
   if (person) tabs.push('<button type="button" class="mini-pill" data-constituent="people">People</button>');
+  if (videos.length) tabs.push('<button type="button" class="mini-pill" data-constituent="videos">Videos</button>');
   if (showDict) tabs.push('<button type="button" class="mini-pill" data-constituent="dictionary">Dictionary</button>');
 
+  function band(group, title, inner) {
+    if (!inner) return "";
+    return '<div class="result-band" data-group="' + group + '">' +
+      (title ? '<h4 class="result-section-title">' + title + "</h4>" : "") +
+      inner + '<hr class="reco-rule" />' + "</div>";
+  }
+  function card(item, extraHtml) {
+    const th = resultThumb(item);
+    return '<div class="' + th.cls + '">' + th.img + "<div>" + searchResultLink(item) +
+      (extraHtml || "") + "</div></div>";
+  }
+
   let html = "";
+  html += '<div class="cognition-chip">signal: ' + escapeSearchHtml(signal) + "</div>";
+  html += '<div class="cognition-chip">intent: ' + escapeSearchHtml(intent) + "</div>";
+  html += '<div class="cognition-chip">domain: ' + escapeSearchHtml(domain) + "</div>";
+
   if (didYouMean) {
-    html += '<div class="did-you-mean" data-group="all">Did you mean: <button type="button" class="search-query-action" data-search-query="' +
-      escapeSearchHtml(didYouMean) + '">' + escapeSearchHtml(didYouMean) + '</button>?</div>';
+    html += band("all", "",
+      'Did you mean: <button type="button" class="search-query-action" data-search-query="' +
+      escapeSearchHtml(didYouMean) + '">' + escapeSearchHtml(didYouMean) + "</button>?");
   }
   html += '<div class="result-constituent-tabs">' + tabs.join("") + "</div>";
 
   if (hasRealSynthesis) {
-    html += '<div class="ai-summary-card" data-group="synthesis"><div class="ai-badge">LOMINII Synthesis</div><p>' +
-      escapeSearchHtml(aiText) + "</p></div>";
+    html += band("synthesis", "Synthesis",
+      '<div class="ai-summary-card"><div class="ai-badge">LOMINII Synthesis</div><p>' +
+      escapeSearchHtml(aiText) + "</p></div>");
   } else if (wikipedia[0] && (wikipedia[0].extract || wikipedia[0].snippet)) {
     const w0 = wikipedia[0];
     const blurb = w0.extract || w0.snippet || "";
-    html += '<div class="ai-summary-card" data-group="synthesis"><div class="ai-badge">Explanation</div><p>' +
-      escapeSearchHtml(blurb) + "</p>" + searchResultLink(w0) + "</div>";
+    html += band("synthesis", "Explanation",
+      card(w0, "<p>" + escapeSearchHtml(blurb) + "</p>"));
   }
 
   if (news.length) {
-    html += '<div data-group="news"><h4 class="result-section-title">News</h4>';
-    news.forEach((n) => {
-      const img = n.image || n.image_url || n.thumbnail || "";
-      const imgTag = img
-        ? '<img class="news-thumb" src="' + escapeSearchHtml(img) + '" alt="" loading="lazy" onerror="this.style.display=\'none\'">'
-        : "";
-      html += '<div class="news-item result-card">' + imgTag + "<div>📌 " + searchResultLink(n) + "</div></div>";
-    });
-    html += "</div>";
+    let inner = "";
+    news.forEach((n) => { inner += card(n, n.source ? "<p>" + escapeSearchHtml(n.source) + "</p>" : ""); });
+    html += band("news", "News", inner);
   }
 
   if (wikipedia.length) {
-    html += '<div data-group="sources"><h4 class="result-section-title">Knowledge</h4>';
+    let inner = "";
     wikipedia.forEach((i) => {
-      html += '<div class="source-item result-card">' + searchResultLink(i) +
-        (i.extract ? "<p>" + escapeSearchHtml(i.extract) + "</p>" : "") + "</div>";
+      inner += card(i, i.extract ? "<p>" + escapeSearchHtml(i.extract) + "</p>" : "");
     });
-    html += "</div>";
+    html += band("sources", "Knowledge", inner);
   }
   if (combinedWeb.length) {
-    html += '<div data-group="sources"><h4 class="result-section-title">Web &amp; index</h4>';
+    let inner = "";
     combinedWeb.forEach((i) => {
-      html += '<div class="source-item result-card">' + searchResultLink(i) +
-        (i.snippet ? "<p>" + escapeSearchHtml(i.snippet) + "</p>" : "") + "</div>";
+      inner += card(i, i.snippet ? "<p>" + escapeSearchHtml(i.snippet) + "</p>" : "");
     });
-    html += "</div>";
+    html += band("sources", "Web & index", inner);
   }
 
   if (place) {
-    html += '<div class="result-card" data-group="places"><h4 class="result-section-title">Place</h4>' +
-      '<div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">' +
-      "<h3>" + escapeSearchHtml(place.name) + "</h3>" +
-      '<button type="button" class="segment-action-btn" data-open-place-map="' + escapeSearchHtml(place.name) +
-      '">Open map</button></div><p>' + escapeSearchHtml(place.summary || "") +
-      '</p><div id="inlineSearchPlaceMap" class="inline-result-map"></div></div>';
+    html += band("places", "Place",
+      '<div class="result-card no-thumb"><div><h3>' + escapeSearchHtml(place.name) +
+      '</h3><p>' + escapeSearchHtml(place.summary || "") +
+      '</p><button type="button" class="segment-action-btn" data-open-place-map="' +
+      escapeSearchHtml(place.name) + '">Open map</button>' +
+      '<div id="inlineSearchPlaceMap" class="full-map-canvas" style="height:220px;margin-top:0.5rem;"></div></div></div>');
+  }
+  if (person) {
+    html += band("people", "People",
+      '<div class="result-card no-thumb"><div><h3>' + escapeSearchHtml(person.name || "Person") +
+      "</h3><p>" + escapeSearchHtml(person.summary || person.bio || "") + "</p></div></div>");
   }
 
-  if (person) {
-    html += '<div class="result-card" data-group="people"><h4 class="result-section-title">People</h4><h3>' +
-      escapeSearchHtml(person.name) + "</h3><p>" + escapeSearchHtml(person.summary || "") + "</p>" +
-      (person.url ? searchResultLink({ title: "Read full profile →", url: person.url }) : "") + "</div>";
+  if (videos.length) {
+    let inner = "";
+    videos.forEach((v) => {
+      inner += card(v, v.author ? "<p>" + escapeSearchHtml(v.author) + "</p>" : "");
+    });
+    inner += '<button type="button" class="segment-action-btn" data-launch-mode="videos">Open Videos →</button>';
+    html += band("videos", "Videos", inner);
   }
 
   if (showDict) {
-    html += '<div class="definition-card result-card" data-group="dictionary"><div class="def-badge">Dictionary</div>' +
-      (data.dictionary && data.dictionary.word ? "<strong>" + escapeSearchHtml(data.dictionary.word) + "</strong> " : "") +
-      "<p>" + escapeSearchHtml(data.definition) + "</p></div>";
-    dictionaryMatches.slice(0, 3).forEach((item) => {
-      const w = escapeSearchHtml(item.word.trim());
-      html += '<div class="source-item" data-group="dictionary"><button type="button" class="search-query-action" data-search-query="define ' +
-        w + '">' + w + "</button>" +
-        (item.definition ? "<p>" + escapeSearchHtml(item.definition) + "</p>" : "") + "</div>";
+    const def = data.definition || (data.dictionary && data.dictionary.definition) || "";
+    const word = (data.dictionary && data.dictionary.word) || query;
+    html += band("dictionary", "Dictionary",
+      '<div class="result-card no-thumb"><div><strong>' + escapeSearchHtml(word) +
+      "</strong><p>" + escapeSearchHtml(def) + "</p></div></div>");
+  }
+  if (dictionaryMatches.length) {
+    let inner = "";
+    dictionaryMatches.forEach((d) => {
+      inner += '<div class="result-card no-thumb"><div><strong>' + escapeSearchHtml(d.word) +
+        "</strong>" + (d.definition ? "<p>" + escapeSearchHtml(d.definition) + "</p>" : "") + "</div></div>";
     });
+    html += band("dictionary", "Related words", inner);
   }
 
   if (related.length) {
-    html += '<div data-group="all"><h4 class="result-section-title">Continue exploring</h4>';
+    let inner = "";
     related.forEach((q) => {
-      html += '<button type="button" class="related-q search-query-action" data-search-query="' +
+      inner += '<button type="button" class="related-q search-query-action" data-search-query="' +
         escapeSearchHtml(q) + '" style="display:block;width:100%;text-align:left;margin-bottom:0.4rem;">' +
         escapeSearchHtml(q) + "</button>";
     });
-    html += "</div>";
+    html += band("all", "Continue exploring", inner);
   }
 
   resultsDiv.innerHTML = html || ('<div class="no-results">No results found for “' + escapeSearchHtml(query) + '”.</div>');
+
+  // Default tab from cognition/signal
+  let prefer = "all";
+  if (signal === "directions" && place) prefer = "places";
+  else if (signal === "who" && person) prefer = "people";
+  else if ((signal === "what" || domain === "education") && (hasRealSynthesis || wikipedia.length)) prefer = "synthesis";
+  else if (domain === "news" && news.length) prefer = "news";
+  else if (showDict && (signal === "what" || signal === "general")) prefer = "dictionary";
 
   resultsDiv.querySelectorAll("[data-constituent]").forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -241,6 +293,8 @@ function renderSearchResults(resultsDiv, query, data) {
       });
     });
   });
+  const preferBtn = resultsDiv.querySelector('[data-constituent="' + prefer + '"]');
+  if (preferBtn && prefer !== "all") preferBtn.click();
 
   resultsDiv.querySelectorAll("[data-search-query]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -265,9 +319,10 @@ function renderSearchResults(resultsDiv, query, data) {
       }
     }, 200);
   });
+  resultsDiv.querySelector("[data-launch-mode='videos']")?.addEventListener("click", () => {
+    if (typeof switchToWorkspace === "function") switchToWorkspace("videos");
+  });
 }
-
-
 
 async function performSearch(overrideQuery = null) {
   const homeInp = document.getElementById("searchInput"), resInp = document.getElementById("resultsSearchInput"), resultsDiv = document.getElementById("searchResults");

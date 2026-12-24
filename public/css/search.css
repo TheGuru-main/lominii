@@ -217,3 +217,89 @@
   font-size: 0.75rem;
   color: #94a3b8;
 }
+
+/* Partitioned result stack */
+.search-results .result-band {
+  display: block;
+  margin: 0 0 1rem;
+  padding: 0 0 1rem;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.35);
+}
+.search-results .result-band:last-child {
+  border-bottom: none;
+}
+.search-results .result-card {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.75rem 0;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.2);
+}
+.search-results .result-card:last-child { border-bottom: none; }
+.search-results .result-card.no-thumb {
+  grid-template-columns: 1fr;
+}
+.result-thumb {
+  width: 88px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #0f172a;
+}
+.result-section-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.reco-rule {
+  display: block;
+  height: 0;
+  margin: 0.25rem 0 1rem;
+  border: 0;
+  border-top: 1px solid rgba(56, 189, 248, 0.25);
+}
+
+.search-results .result-band {
+  display: block;
+  margin: 0 0 0.25rem;
+  padding: 0 0 0.15rem;
+}
+.search-results .reco-rule {
+  display: block;
+  border: 0;
+  border-top: 1px solid rgba(56, 189, 248, 0.28);
+  margin: 0.35rem 0 1rem;
+}
+.search-results .result-card {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.65rem 0;
+  border-bottom: 1px dashed rgba(148, 163, 184, 0.18);
+}
+.search-results .result-card.no-thumb { grid-template-columns: 1fr; }
+.search-results .result-card:last-child { border-bottom: none; }
+.result-thumb {
+  width: 88px; height: 64px; object-fit: cover;
+  border-radius: 8px; background: #0f172a;
+}
+.result-section-title {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+.cognition-chip {
+  display: inline-block;
+  font-size: 0.72rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  background: #1e293b;
+  color: #7dd3fc;
+  margin: 0 0.25rem 0.5rem 0;
+}
