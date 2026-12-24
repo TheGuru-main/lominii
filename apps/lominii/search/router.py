@@ -401,10 +401,49 @@ async def _dictionary_lookup(client: httpx.AsyncClient, query: str, lang: str) -
                 response = await dict_client.get(
                     f"https://api.dictionaryapi.dev/api/v2/entries/en/{quote(query, safe='')}"
                 )
-        if response.status_code != 200:
+        if response.status_code == 200:
+            parsed = _dictionary_payload(response.json())
+            if parsed[0]:
+                return parsed
+            print(f"Dictionary API empty payload for {query!r}")
+        else:
             print(f"Dictionary API HTTP {response.status_code} for {query!r}")
-            return None, None
-        return _dictionary_payload(response.json())
+
+        # Wiktionary REST fallback
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0), follow_redirects=True) as dict_client:
+                wr = await dict_client.get(
+                    f"https://en.wiktionary.org/api/rest_v1/page/definition/{quote(query, safe='')}"
+                )
+            if wr.status_code == 200:
+                payload = wr.json()
+                # shape: { "en": [ { "partOfSpeech", "definitions": [ {"definition": ...} ] } ] }
+                for lang_key in (language, "en"):
+                    buckets = payload.get(lang_key) or []
+                    if not isinstance(buckets, list):
+                        continue
+                    for bucket in buckets:
+                        if not isinstance(bucket, dict):
+                            continue
+                        defs = bucket.get("definitions") or []
+                        for d in defs:
+                            if not isinstance(d, dict):
+                                continue
+                            definition = (d.get("definition") or "").strip()
+                            # strip simple HTML tags from wiktionary
+                            definition = re.sub(r"<[^>]+>", "", definition)
+                            if definition:
+                                pos = bucket.get("partOfSpeech") or ""
+                                return definition, {
+                                    "word": query,
+                                    "phonetic": "",
+                                    "part_of_speech": pos,
+                                    "definition": definition,
+                                    "source": "Wiktionary",
+                                }
+        except Exception as wexc:
+            print(f"Wiktionary fallback failed: {type(wexc).__name__}: {wexc}")
+        return None, None
     except Exception as exc:
         print(f"Dictionary source failed: {type(exc).__name__}: {exc}")
         return None, None
@@ -1573,18 +1612,22 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
     cached = (await db.execute(select(SearchCache).where(SearchCache.cache_key == cache_key))).scalar_one_or_none()
     ttl = CACHE_TTL_AUTHENTICATED if user else CACHE_TTL_ANONYMOUS
     if cached and cached.cached_at and (datetime.utcnow() - cached.cached_at.replace(tzinfo=None)) < timedelta(minutes=ttl):
-        # Per-request fields never come from another user's cached copy.
-        hit = dict(cached.result)
-        hit["query"] = query
-        hit["gsg_cell"] = _gsg_for_request(data)
-        if user:
-            try:
-                db.add(Search(user_id=user.id, query=query,
-                              gsp_cell=_cell_key(place_text(norm_query, lang, K=5))))
-                await db.commit()
-            except Exception:
-                await db.rollback()
-        return hit
+        hit = dict(cached.result or {})
+        single_word = len(norm_query.split()) == 1 and any(ch.isalpha() for ch in norm_query)
+        thin_dict = single_word and not (hit.get("definition") or (isinstance(hit.get("dictionary"), dict) and hit["dictionary"].get("definition")))
+        # Do not serve incomplete single-word dictionary misses from cache
+        if not thin_dict:
+            hit["query"] = query
+            hit["gsg_cell"] = _gsg_for_request(data)
+            if user:
+                try:
+                    db.add(Search(user_id=user.id, query=query,
+                                  gsp_cell=_cell_key(place_text(norm_query, lang, K=5))))
+                    await db.commit()
+                except Exception:
+                    await db.rollback()
+            return hit
+        print(f"Search cache bypass (missing dictionary) for {norm_query!r}")
 
     # GSP values are independent of keyboard geometry except for c.
     marker = query_marker(norm_query, lang)
