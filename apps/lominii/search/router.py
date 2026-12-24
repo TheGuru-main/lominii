@@ -389,18 +389,24 @@ async def _dictionary_grid_lookup(db, query, lang, uid_chain):
 async def _dictionary_lookup(client: httpx.AsyncClient, query: str, lang: str) -> tuple[str | None, dict | None]:
     if len(query.split()) != 1 or not any(ch.isalpha() for ch in query):
         return None, None
-    language = lang if lang in {"en", "fr", "de"} else None
-    if language is None:
-        return None, None
+    # dictionaryapi.dev is strongest on en; still try en for other UI langs
+    language = lang if lang in {"en", "fr", "de", "es"} else "en"
+    url = f"https://api.dictionaryapi.dev/api/v2/entries/{language}/{quote(query, safe='')}"
     try:
-        response = await client.get(
-            f"https://api.dictionaryapi.dev/api/v2/entries/{language}/{quote(query, safe='')}"
-        )
+        # Own client with redirects — parent search client uses follow_redirects=False
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0), follow_redirects=True) as dict_client:
+            response = await dict_client.get(url)
+        if response.status_code != 200 and language != "en":
+            async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=3.0), follow_redirects=True) as dict_client:
+                response = await dict_client.get(
+                    f"https://api.dictionaryapi.dev/api/v2/entries/en/{quote(query, safe='')}"
+                )
         if response.status_code != 200:
+            print(f"Dictionary API HTTP {response.status_code} for {query!r}")
             return None, None
         return _dictionary_payload(response.json())
     except Exception as exc:
-        print(f"Dictionary source failed: {exc}")
+        print(f"Dictionary source failed: {type(exc).__name__}: {exc}")
         return None, None
 
 
@@ -1695,6 +1701,9 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
 
     if dictionary is None:
         dictionary_result = sources.get("dictionary")
+        if isinstance(dictionary_result, Exception):
+            print(f"Dictionary gather error: {type(dictionary_result).__name__}: {dictionary_result}")
+            dictionary_result = None
         if isinstance(dictionary_result, tuple) and len(dictionary_result) == 2:
             definition, dictionary = dictionary_result
             if definition and dictionary:
