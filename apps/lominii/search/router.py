@@ -1567,6 +1567,168 @@ async def index_dictionary_batch(
         "snapshot_checkpoint_size": 2000,
     }
 
+
+async def _persist_search_externals_to_grid(
+    db: AsyncSession,
+    *,
+    lang: str,
+    norm_query: str,
+    definition: str | None,
+    dictionary: dict | None,
+    wiki_articles: list,
+    news_articles: list,
+    web_results: list,
+    video_hits: list,
+) -> None:
+    """Every successful external hit must land on MemoryGrid (seed path, not response-only)."""
+    try:
+        # Dictionary definition → grid + token memory
+        if definition and dictionary:
+            word = str(dictionary.get("word") or norm_query)[:255]
+            src = str(dictionary.get("source") or "dictionary")
+            url = (
+                dictionary.get("source_url")
+                or f"lominii://dict/{lang}/{quote(word, safe='')}"
+            )
+            content = f"{word}: {definition}"
+            if dictionary.get("part_of_speech"):
+                content = f"{word} ({dictionary.get('part_of_speech')}): {definition}"
+            ingest.index_into_memory_grid(
+                url=str(url)[:500],
+                title=word,
+                content=content[:20000],
+                language=lang or "en",
+                metadata={"source": src, "kind": "dictionary", "query": norm_query},
+            )
+            try:
+                await ingest.ingest_page(
+                    db,
+                    url=str(url)[:500],
+                    title=word,
+                    content=content[:20000],
+                    out_links=[],
+                    language=lang or "en",
+                    payload={"source": src, "kind": "dictionary", "word": word},
+                    media_type="dictionary",
+                )
+            except Exception as exc:
+                print(f"dict ingest_page skip: {type(exc).__name__}: {exc}")
+
+        # Wikipedia extracts
+        for art in (wiki_articles or [])[:6]:
+            if not isinstance(art, dict):
+                continue
+            url = (art.get("url") or "").strip()
+            title = (art.get("title") or "").strip()
+            extract = (art.get("extract") or art.get("snippet") or "").strip()
+            if not url or not (title or extract):
+                continue
+            body = f"{title}\n{extract}".strip()
+            ingest.index_into_memory_grid(
+                url=url[:500],
+                title=title or url,
+                content=body[:20000],
+                language=lang or "en",
+                metadata={"source": "wikipedia", "kind": "knowledge", "query": norm_query},
+            )
+            try:
+                await ingest.ingest_page(
+                    db,
+                    url=url[:500],
+                    title=(title or url)[:300],
+                    content=body[:20000],
+                    out_links=[],
+                    language=lang or "en",
+                    payload={
+                        "source": "wikipedia",
+                        "kind": "knowledge",
+                        "image": art.get("image") or art.get("thumbnail") or "",
+                    },
+                    media_type="article",
+                )
+            except Exception as exc:
+                print(f"wiki ingest skip: {type(exc).__name__}: {exc}")
+
+        # News headlines (and image URL in payload)
+        for art in (news_articles or [])[:10]:
+            if not isinstance(art, dict):
+                continue
+            url = (art.get("url") or "").strip()
+            title = (art.get("title") or "").strip()
+            if not url or not title:
+                continue
+            ingest.index_into_memory_grid(
+                url=url[:500],
+                title=title[:300],
+                content=title[:2000],
+                language=lang or "en",
+                metadata={"source": art.get("source") or "news", "kind": "news", "query": norm_query},
+            )
+            try:
+                await ingest.ingest_page(
+                    db,
+                    url=url[:500],
+                    title=title[:300],
+                    content=title[:4000],
+                    out_links=[],
+                    language=lang or "en",
+                    payload={
+                        "source": art.get("source") or "news",
+                        "kind": "news",
+                        "image": art.get("image") or art.get("image_url") or "",
+                        "published_at": art.get("published_at"),
+                    },
+                    media_type="news",
+                )
+            except Exception as exc:
+                print(f"news ingest skip: {type(exc).__name__}: {exc}")
+
+        # Live web SERP links (metadata stub until full fetch)
+        for art in (web_results or [])[:8]:
+            if not isinstance(art, dict):
+                continue
+            url = (art.get("url") or "").strip()
+            title = (art.get("title") or "").strip()
+            if not url or not title:
+                continue
+            snippet = (art.get("snippet") or art.get("description") or "").strip()
+            content = f"{title}\n{snippet}".strip() or title
+            ingest.index_into_memory_grid(
+                url=url[:500],
+                title=title[:300],
+                content=content[:12000],
+                language=lang or "en",
+                metadata={"source": "web", "kind": "web", "query": norm_query},
+            )
+
+        # Video metadata already on grid still re-index for query association
+        for art in (video_hits or [])[:8]:
+            if not isinstance(art, dict):
+                continue
+            url = (art.get("url") or "").strip()
+            title = (art.get("title") or "").strip()
+            if not url or not title:
+                continue
+            ingest.index_into_memory_grid(
+                url=url[:500],
+                title=title[:300],
+                content=f"{title}\n{art.get('author') or ''}\nvideo".strip()[:8000],
+                language=lang or "en",
+                metadata={
+                    "source": art.get("source") or "video",
+                    "kind": "video",
+                    "thumbnail": art.get("thumbnail") or "",
+                    "query": norm_query,
+                },
+            )
+    except Exception as exc:
+        print(f"persist_search_externals_to_grid failed: {type(exc).__name__}: {exc}")
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+
+
 @router.post("/")
 async def unified_search(request: Request, email: str = Depends(get_search_identity),
                          db: AsyncSession = Depends(get_db)):
@@ -1758,8 +1920,17 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
                     else:
                         db.add(DictionaryCache(word=dictionary_key, definition=definition,
                             language=lang, cached_at=datetime.utcnow()))
+                    # Direct MemoryGrid write (not response-only)
+                    _w = str(dictionary.get("word") or norm_query)
+                    ingest.index_into_memory_grid(
+                        url=f"lominii://dict/{lang}/{quote(_w, safe='')}",
+                        title=_w,
+                        content=f"{_w}: {definition}"[:20000],
+                        language=lang or "en",
+                        metadata={"source": dictionary.get("source") or "dictionary", "kind": "dictionary"},
+                    )
                 except Exception as exc:
-                    print(f"Dictionary cache update failed: {exc}")
+                    print(f"Dictionary cache/grid update failed: {exc}")
 
     # Persist successful external dictionary lookups in the GSP grid.
     # Grid placement is calculated by the same functions used for the query.
