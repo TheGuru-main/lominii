@@ -257,21 +257,45 @@ def _query_tokens(q: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]{3,}", (q or "").lower()))
 
 
-def _relevance_gate(query: str, title: str, snippet: str = "", url: str = "") -> bool:
-    """Require at least one query token in title/snippet/url, or reject thin seeds."""
+def _token_present(token: str, text: str) -> bool:
+    """Whole-token match (avoid 'lion' inside unrelated long strings when possible)."""
+    if not token or not text:
+        return False
+    return re.search(rf"(?<![a-z0-9]){re.escape(token)}(?![a-z0-9])", text) is not None
+
+
+def _relevance_gate(query: str, title: str, snippet: str = "", url: str = "", *, strict_title: bool = False) -> bool:
+    """Drop grid/web noise: require query tokens; single-word queries need a title hit."""
     tokens = _query_tokens(query)
     if not tokens:
         return True
-    blob = f"{title or ''} {snippet or ''} {url or ''}".lower()
-    hits = sum(1 for t in tokens if t in blob)
-    if _is_thin_seed_doc(title, url, snippet) and hits < max(2, len(tokens)):
+    title_l = (title or "").lower()
+    snippet_l = (snippet or "").lower()
+    url_l = (url or "").lower()
+    blob = f"{title_l} {snippet_l} {url_l}"
+
+    title_hits = sum(1 for t in tokens if _token_present(t, title_l))
+    blob_hits = sum(1 for t in tokens if _token_present(t, blob))
+
+    if _is_thin_seed_doc(title, url, snippet):
+        # First-party seeds only if the query clearly names that product
+        return title_hits >= 1 or blob_hits >= max(1, min(2, len(tokens)))
+
+    # Zero overlap → never show
+    if blob_hits == 0:
         return False
-    if hits == 0 and _is_thin_seed_doc(title, url, snippet):
-        return False
-    # Generic crawler hit with zero token overlap → drop
-    if hits == 0 and len(tokens) >= 2:
-        return False
-    return True
+
+    # Single-token queries (lion, corn, abuja): must appear in TITLE
+    # Snippet-only matches pull random crawled pages into "Web & index"
+    if len(tokens) == 1:
+        return title_hits >= 1
+
+    # Multi-word: need title hit OR majority of tokens in blob
+    if title_hits >= 1:
+        return True
+    if blob_hits >= max(2, (len(tokens) + 1) // 2):
+        return not strict_title
+    return False
 
 
 async def _scrapingbee_search(client: httpx.AsyncClient, query: str) -> list[dict]:
@@ -1896,11 +1920,38 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
     sources = dict(zip(names, values))
     wiki_articles = sources.get("wikipedia", [])
     if not isinstance(wiki_articles, list): wiki_articles = []
+    wiki_articles = [
+        w for w in wiki_articles
+        if isinstance(w, dict) and _relevance_gate(
+            norm_query,
+            w.get("title") or "",
+            w.get("extract") or w.get("snippet") or "",
+            w.get("url") or "",
+        )
+    ][:5]
     web_results = sources.get("web", [])
     if not isinstance(web_results, list): web_results = []
+    web_results = [
+        r for r in web_results
+        if isinstance(r, dict) and _relevance_gate(
+            norm_query, r.get("title") or "", r.get("snippet") or "", r.get("url") or ""
+        )
+    ][:8]
     fetched_pages = await _fetch_and_index_web_results(db, web_results, lang)
     if fetched_pages:
+        fetched_pages = [
+            r for r in fetched_pages
+            if isinstance(r, dict) and _relevance_gate(
+                norm_query, r.get("title") or "", r.get("snippet") or "", r.get("url") or ""
+            )
+        ]
         crawler_results = (fetched_pages + crawler_results)[:12]
+    crawler_results = [
+        r for r in (crawler_results or [])
+        if isinstance(r, dict) and _relevance_gate(
+            norm_query, r.get("title") or "", r.get("snippet") or "", r.get("url") or ""
+        )
+    ][:8]
     news_articles = sources.get("news", [])
     if not isinstance(news_articles, list): news_articles = []
 
