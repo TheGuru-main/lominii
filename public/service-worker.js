@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lominii-v14-bands-cognition';
+const CACHE_NAME = 'lominii-v15-html-restore';
 const STATIC_ASSETS = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png'];
 
 self.addEventListener('install', (event) => {
