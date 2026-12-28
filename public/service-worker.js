@@ -30,58 +30,65 @@ const STATIC_ASSETS = [
   '/js/google-signin.js',
   '/js/lomimail-registration.js',
   '/js/scrapingbee.js',
-  '/js/newsnotificationmanager.js',
+  '/js/newsnotificationmanager.js'
 ];
 
-self.addEventListener('install', (event) => {
-  event.waitUntil((async () => {
-    const cache = await caches.open(CACHE_NAME);
-    await Promise.all(STATIC_ASSETS.map(async (url) => {
+self.addEventListener('install', function (event) {
+  event.waitUntil((async function () {
+    var cache = await caches.open(CACHE_NAME);
+    await Promise.all(STATIC_ASSETS.map(async function (url) {
       try {
-        const res = await fetch(url, { cache: 'no-store' });
+        var res = await fetch(url, { cache: 'no-store' });
         if (res.ok) await cache.put(url, res);
-      } catch (_) {}
+      } catch (e) {}
     }));
     await self.skipWaiting();
   })());
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    const keys = await caches.keys();
-    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
+self.addEventListener('activate', function (event) {
+  event.waitUntil((async function () {
+    var keys = await caches.keys();
+    await Promise.all(keys.filter(function (k) {
+      return k !== CACHE_NAME;
+    }).map(function (k) {
+      return caches.delete(k);
+    }));
     await self.clients.claim();
   })());
 });
 
-self.addEventListener('fetch', (event) => {
-  const req = event.request;
+self.addEventListener('fetch', function (event) {
+  var req = event.request;
   if (req.method !== 'GET') return;
-  const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
-  if (req.headers.has('Authorization') || url.pathname.startsWith('/api/') || url.pathname.startsWith('/auth/')) return;
 
-  event.respondWith((async () => {
-    const cache = await caches.open(CACHE_NAME);
+  var url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  if (req.headers.has('Authorization')) return;
+  if (url.pathname.indexOf('/api/') === 0) return;
+  if (url.pathname.indexOf('/auth/') === 0) return;
+
+  event.respondWith((async function () {
+    var cache = await caches.open(CACHE_NAME);
     try {
-      const fresh = await fetch(req, { cache: 'no-store' });
+      var fresh = await fetch(req, { cache: 'no-store' });
       if (fresh && fresh.ok && fresh.type === 'basic') {
-        cache.put(req, fresh.clone()).catch(() => {});
+        cache.put(req, fresh.clone()).catch(function () {});
       }
       return fresh;
-    } catch (_) {
-      const cached = await cache.match(req) || await cache.match(url.pathname);
+    } catch (err) {
+      var cached = await cache.match(req);
+      if (!cached) cached = await cache.match(url.pathname);
       if (cached) return cached;
-      // query-string CSS/JS: try path without search
-      if (url.search) {
-        const bare = await cache.match(url.pathname);
-        if (bare) return bare;
-      }
       if (req.mode === 'navigate') {
-        const fallback = await cache.match('/index.html') || await cache.match('/');
+        var fallback = await cache.match('/index.html');
+        if (!fallback) fallback = await cache.match('/');
         if (fallback) return fallback;
       }
-      return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
+      return new Response('Offline', {
+        status: 503,
+        headers: { 'Content-Type': 'text/plain' }
+      });
     }
   })());
 });
