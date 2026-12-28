@@ -1,5 +1,37 @@
-const CACHE_NAME = 'lominii-v15-html-restore';
-const STATIC_ASSETS = ['/', '/index.html', '/manifest.json', '/icons/icon-192.png'];
+const CACHE_NAME = 'lominii-v16-landing-offline';
+const STATIC_ASSETS = [
+  '/',
+  '/index.html',
+  '/manifest.json',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/icon-maskable-512.png',
+  '/css/common.css',
+  '/css/landing.css',
+  '/css/dashboard.css',
+  '/css/search.css',
+  '/css/settings.css',
+  '/css/footer.css',
+  '/css/lominii-keyboard.css',
+  '/css/modal.css',
+  '/css/profile.css',
+  '/css/games.css',
+  '/css/quran.css',
+  '/css/lomimail-registration.css',
+  '/css/scrapingbee.css',
+  '/js/api.js',
+  '/js/common.js',
+  '/js/landing.js',
+  '/js/search.js',
+  '/js/settings.js',
+  '/js/profile.js',
+  '/js/quran.js',
+  '/js/lominii-keyboard.js',
+  '/js/google-signin.js',
+  '/js/lomimail-registration.js',
+  '/js/scrapingbee.js',
+  '/js/newsnotificationmanager.js',
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -17,7 +49,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const keys = await caches.keys();
-    await Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)));
+    await Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)));
     await self.clients.claim();
   })());
 });
@@ -38,13 +70,18 @@ self.addEventListener('fetch', (event) => {
       }
       return fresh;
     } catch (_) {
-      const cached = await cache.match(req);
+      const cached = await cache.match(req) || await cache.match(url.pathname);
       if (cached) return cached;
+      // query-string CSS/JS: try path without search
+      if (url.search) {
+        const bare = await cache.match(url.pathname);
+        if (bare) return bare;
+      }
       if (req.mode === 'navigate') {
-        const fallback = await cache.match('/index.html');
+        const fallback = await cache.match('/index.html') || await cache.match('/');
         if (fallback) return fallback;
       }
-      return new Response('Offline', { status: 503 });
+      return new Response('Offline', { status: 503, headers: { 'Content-Type': 'text/plain' } });
     }
   })());
 });

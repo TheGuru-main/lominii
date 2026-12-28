@@ -76,3 +76,32 @@ if (localStorage.getItem('lominii_token')) {
 } else {
   startParticles();
 }
+/* Carousel + landing CTA bridges */
+(function () {
+  function wireCarousel(rootId) {
+    const root = document.getElementById(rootId);
+    if (!root) return;
+    const track = root.querySelector(".land-track");
+    if (!track) return;
+    const step = () => Math.min(track.clientWidth * 0.85, 300);
+    root.querySelector("[data-carousel-prev]")?.addEventListener("click", () => {
+      track.scrollBy({ left: -step(), behavior: "smooth" });
+    });
+    root.querySelector("[data-carousel-next]")?.addEventListener("click", () => {
+      track.scrollBy({ left: step(), behavior: "smooth" });
+    });
+  }
+  wireCarousel("benefitsCarousel");
+  wireCarousel("futureCarousel");
+
+  // Bottom CTAs reuse existing handlers
+  document.getElementById("btnExploreBottom")?.addEventListener("click", () => {
+    document.getElementById("btnExplore")?.click();
+  });
+  document.getElementById("btnSignupBottom")?.addEventListener("click", () => {
+    document.getElementById("btnSignup")?.click();
+  });
+  document.getElementById("btnLandingSignupHint")?.addEventListener("click", () => {
+    document.getElementById("btnSignup")?.click();
+  });
+})();

@@ -27,31 +27,126 @@
 <body>
   <canvas id="particleCanvas"></canvas>
 
-  <!-- LANDING PAGE -->
+  <!-- LANDING PAGE: modern single-scroll product story -->
   <div id="landingView">
-    <div class="landing-container neolife-shell">
-      <div class="neolife-pulse-badge"><span class="pulse-dot"></span> LOMINII Adaptive Intelligence</div>
-      <div class="logo-icon" aria-label="LOMINII"><i class="fa fa-globe"></i></div>
-      <h1>LOMINII</h1>
-      <p class="tagline">Deep search, adaptive learning, career intelligence, and live discovery.</p>
-      <div class="landing-quick-search">
-        <input type="text" id="landingQuickInput" placeholder="Ask or research anything freely…" maxlength="300">
-        <button type="button" id="btnLandingQuickGo" aria-label="Explore query"><i class="fa fa-arrow-right"></i></button>
-      </div>
-      <div class="neolife-feature-grid" aria-label="Explore LOMINII Features">
-        <button type="button" class="feature-capsule" data-launch-mode="research"><i class="fa fa-flask"></i><div><strong>Deep Research</strong><span>Multi-source synthesis</span></div></button>
-        <button type="button" class="feature-capsule" data-launch-mode="learn"><i class="fa fa-graduation-cap"></i><div><strong>Adaptive Learn</strong><span>Career & study paths</span></div></button>
-        <button type="button" class="feature-capsule" data-launch-mode="news"><i class="fa fa-newspaper-o"></i><div><strong>News & Hot Feed</strong><span>Live briefings</span></div></button>
-        <button type="button" class="feature-capsule" data-launch-mode="map"><i class="fa fa-map-marker"></i><div><strong>Map & Places</strong><span>Explore locations</span></div></button>
-        <button type="button" class="feature-capsule" data-launch-mode="videos"><i class="fa fa-play-circle"></i><div><strong>Videos</strong><span>Discover & save</span></div></button>
-        <button type="button" class="feature-capsule" data-launch-mode="folder"><i class="fa fa-folder-open"></i><div><strong>Phone Folder</strong><span>Memory & accessories</span></div></button>
-      </div>
-      <div class="landing-cta-group">
-        <button class="btn btn-primary" id="btnSignup"><i class="fa fa-user-plus"></i> Create account</button>
-        <button class="btn btn-outline" id="btnExplore"><i class="fa fa-compass"></i> Explore free</button>
-        <button class="btn btn-ghost" id="btnLogin"><i class="fa fa-sign-in"></i> Sign in</button>
-      </div>
-      <p class="footer-note">Powered by THEGURUINNOVATION</p>
+    <div id="offlineChip" class="offline-chip" hidden role="status">You're offline — last shell only</div>
+
+    <div class="landing-scroll">
+      <!-- HERO -->
+      <section class="land-section land-hero">
+        <div class="neolife-pulse-badge"><span class="pulse-dot"></span> You are entering the Lomiverse</div>
+        <div class="logo-icon" aria-label="LOMINII"><i class="fa fa-globe"></i></div>
+        <h1>LOMINII</h1>
+        <p class="tagline">Search that teaches. News that orients. Maps, media, and memory — built for how you actually learn.</p>
+        <div class="landing-quick-search">
+          <input type="text" id="landingQuickInput" placeholder="Try: What is physics · Where is Abuja · oil in Nigeria" maxlength="300">
+          <button type="button" id="btnLandingQuickGo" aria-label="Explore query"><i class="fa fa-arrow-right"></i></button>
+        </div>
+        <div class="landing-cta-group">
+          <button class="btn btn-primary" id="btnExplore"><i class="fa fa-compass"></i> Explore free</button>
+          <button class="btn btn-outline" id="btnSignup"><i class="fa fa-user-plus"></i> Create account</button>
+          <button class="btn btn-ghost" id="btnLogin"><i class="fa fa-sign-in"></i> Sign in</button>
+        </div>
+      </section>
+
+      <!-- WHAT YOU CAN DO (carousel) -->
+      <section class="land-section">
+        <h2 class="land-h2">What you can do</h2>
+        <p class="land-lead">One place for questions, headlines, places, and saved media — without noise.</p>
+        <div class="land-carousel" id="benefitsCarousel" aria-label="Benefits">
+          <div class="land-track">
+            <article class="land-slide"><h3>Ask anything</h3><p>Words, questions, places, people — free search without an account.</p></article>
+            <article class="land-slide"><h3>Learn as you go</h3><p>Explanations, sources, and news tied to what you typed — not random filler.</p></article>
+            <article class="land-slide"><h3>Stay oriented</h3><p>Hot pulse and category news, maps for where/how, videos when media helps.</p></article>
+            <article class="land-slide"><h3>Grow with you</h3><p>Later: deeper studio paths, Lomimail identity, and richer synthesis.</p></article>
+          </div>
+          <div class="land-carousel-nav">
+            <button type="button" class="land-nav-btn" data-carousel-prev aria-label="Previous">‹</button>
+            <button type="button" class="land-nav-btn" data-carousel-next aria-label="Next">›</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- FEATURE CONTAINERS -->
+      <section class="land-section">
+        <h2 class="land-h2">Inside LOMINII</h2>
+        <div class="land-feature-stack">
+
+          <article class="land-feature tone-research">
+            <div class="land-feature-icon"><i class="fa fa-flask"></i></div>
+            <h3>Deep Research</h3>
+            <p>Multi-source answers: knowledge, web, and indexed pages — structured so you can go deeper, not just click blue links.</p>
+            <button type="button" class="btn btn-sm land-feature-cta" data-launch-mode="research">Open research →</button>
+          </article>
+
+          <article class="land-feature tone-learn">
+            <div class="land-feature-icon"><i class="fa fa-graduation-cap"></i></div>
+            <h3>Learn &amp; Career</h3>
+            <p>Study angles and skill paths from what you explore. Built for students and builders who want direction, not clutter.</p>
+            <button type="button" class="btn btn-sm land-feature-cta" data-launch-mode="learn">Explore learning →</button>
+          </article>
+
+          <article class="land-feature tone-news">
+            <div class="land-feature-icon"><i class="fa fa-newspaper-o"></i></div>
+            <h3>News &amp; Hot Pulse</h3>
+            <p>Live briefings by category. Hot pulse highlights one story per beat; full news is its own scrolling workspace.</p>
+            <button type="button" class="btn btn-sm land-feature-cta" data-launch-mode="news">Read news →</button>
+          </article>
+
+          <article class="land-feature tone-map">
+            <div class="land-feature-icon"><i class="fa fa-map-marker"></i></div>
+            <h3>Map &amp; Places</h3>
+            <p>Find cities, landmarks, and directions with OpenStreetMap. Search “where is…” and jump straight to the map.</p>
+            <button type="button" class="btn btn-sm land-feature-cta" data-launch-mode="map">Open map →</button>
+          </article>
+
+          <article class="land-feature tone-video">
+            <div class="land-feature-icon"><i class="fa fa-play-circle"></i></div>
+            <h3>Videos</h3>
+            <p>Discover and save public video links that match what you’re learning — a dedicated screen, not buried in home noise.</p>
+            <button type="button" class="btn btn-sm land-feature-cta" data-launch-mode="videos">Open videos →</button>
+          </article>
+
+          <article class="land-feature tone-folder">
+            <div class="land-feature-icon"><i class="fa fa-folder-open"></i></div>
+            <h3>Phone Folder</h3>
+            <p>Browse files and accessories on your device when you need local memory next to discovery.</p>
+            <button type="button" class="btn btn-sm land-feature-cta" data-launch-mode="folder">Open folder →</button>
+          </article>
+
+          <article class="land-feature tone-mail">
+            <div class="land-feature-icon"><i class="fa fa-envelope"></i></div>
+            <h3>Lomimail identity</h3>
+            <p>Official @lomimail.com identity after signup — secured entry for assistant-grade features as they unlock.</p>
+            <button type="button" class="btn btn-sm land-feature-cta" id="btnLandingSignupHint">Create account →</button>
+          </article>
+
+        </div>
+      </section>
+
+      <!-- FUTURE / TRUST -->
+      <section class="land-section land-future">
+        <h2 class="land-h2">Built to keep growing</h2>
+        <p class="land-lead">Background indexing and a living knowledge grid power richer results over time. You start free; the system keeps learning what the web and your questions teach it.</p>
+        <div class="land-carousel land-carousel-sm" id="futureCarousel" aria-label="Future benefits">
+          <div class="land-track">
+            <article class="land-slide"><h3>Smarter recall</h3><p>Indexed pages and definitions compound — less empty search over time.</p></article>
+            <article class="land-slide"><h3>Clearer layout</h3><p>Results partitioned by type: explanation, news, sources, places, video.</p></article>
+            <article class="land-slide"><h3>Your pace</h3><p>Explore free first. Sign up when you want identity, play gates, and mailbox.</p></article>
+          </div>
+        </div>
+      </section>
+
+      <!-- FINAL CTA -->
+      <section class="land-section land-final-cta">
+        <h2 class="land-h2">Enter the Lomiverse</h2>
+        <p class="land-lead">No account required to search. Create one when you’re ready for the full path.</p>
+        <div class="landing-cta-group">
+          <button class="btn btn-primary" type="button" id="btnExploreBottom"><i class="fa fa-compass"></i> Explore free</button>
+          <button class="btn btn-outline" type="button" id="btnSignupBottom"><i class="fa fa-user-plus"></i> Create account</button>
+        </div>
+        <p class="footer-note">Powered by THEGURUINNOVATION</p>
+      </section>
     </div>
   </div>
 
