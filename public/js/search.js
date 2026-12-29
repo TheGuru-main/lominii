@@ -192,6 +192,20 @@ function renderSearchResults(resultsDiv, query, data) {
   }
   html += '<div class="result-constituent-tabs">' + tabs.join("") + "</div>";
 
+  // --- Production band order: definition → explain → news → sources → place/people → videos → related ---
+
+  // 1) Dictionary / definition FIRST when present
+  if (showDict) {
+    const def = data.definition || (data.dictionary && data.dictionary.definition) || "";
+    const word = (data.dictionary && data.dictionary.word) || query;
+    const src = (data.dictionary && data.dictionary.source) ? String(data.dictionary.source) : "";
+    html += band("dictionary", "Definition",
+      '<div class="result-card no-thumb result-band-dict"><div><strong>' + escapeSearchHtml(word) +
+      "</strong>" + (src ? '<span class="src-tag">' + escapeSearchHtml(src) + "</span>" : "") +
+      "<p>" + escapeSearchHtml(def) + "</p></div></div>");
+  }
+
+  // 2) Synthesis / explanation
   if (hasRealSynthesis) {
     html += band("synthesis", "Synthesis",
       '<div class="ai-summary-card"><div class="ai-badge">LOMINII Synthesis</div><p>' +
@@ -203,12 +217,16 @@ function renderSearchResults(resultsDiv, query, data) {
       card(w0, "<p>" + escapeSearchHtml(blurb) + "</p>"));
   }
 
+  // 3) News (with thumbs)
   if (news.length) {
     let inner = "";
-    news.forEach((n) => { inner += card(n, n.source ? "<p>" + escapeSearchHtml(n.source) + "</p>" : ""); });
+    news.forEach((n) => {
+      inner += card(n, n.source ? "<p>" + escapeSearchHtml(n.source) + "</p>" : "");
+    });
     html += band("news", "News", inner);
   }
 
+  // 4) Knowledge + web sources
   if (wikipedia.length) {
     let inner = "";
     wikipedia.forEach((i) => {
@@ -224,6 +242,7 @@ function renderSearchResults(resultsDiv, query, data) {
     html += band("sources", "Web & index", inner);
   }
 
+  // 5) Places / people
   if (place) {
     html += band("places", "Place",
       '<div class="result-card no-thumb"><div><h3>' + escapeSearchHtml(place.name) +
@@ -238,6 +257,7 @@ function renderSearchResults(resultsDiv, query, data) {
       "</h3><p>" + escapeSearchHtml(person.summary || person.bio || "") + "</p></div></div>");
   }
 
+  // 6) Videos
   if (videos.length) {
     let inner = "";
     videos.forEach((v) => {
@@ -247,25 +267,34 @@ function renderSearchResults(resultsDiv, query, data) {
     html += band("videos", "Videos", inner);
   }
 
-  if (showDict) {
-    const def = data.definition || (data.dictionary && data.dictionary.definition) || "";
-    const word = (data.dictionary && data.dictionary.word) || query;
-    html += band("dictionary", "Dictionary",
-      '<div class="result-card no-thumb"><div><strong>' + escapeSearchHtml(word) +
-      "</strong><p>" + escapeSearchHtml(def) + "</p></div></div>");
-  }
-  if (dictionaryMatches.length) {
+  // 7) Related dictionary matches — only if token-related to query
+  const qTokens = new Set(String(query || "").toLowerCase().match(/[a-z0-9]{3,}/g) || []);
+  const relatedDict = dictionaryMatches.filter((d) => {
+    const w = String(d.word || "").toLowerCase();
+    if (!w) return false;
+    if (qTokens.has(w)) return true;
+    for (const t of qTokens) {
+      if (w.indexOf(t) >= 0 || t.indexOf(w) >= 0) return true;
+    }
+    return false;
+  });
+  if (relatedDict.length) {
     let inner = "";
-    dictionaryMatches.forEach((d) => {
+    relatedDict.forEach((d) => {
       inner += '<div class="result-card no-thumb"><div><strong>' + escapeSearchHtml(d.word) +
         "</strong>" + (d.definition ? "<p>" + escapeSearchHtml(d.definition) + "</p>" : "") + "</div></div>";
     });
     html += band("dictionary", "Related words", inner);
   }
 
-  if (related.length) {
+  // 8) Continue exploring — only queries that share a token with the user query
+  const relatedFiltered = related.filter((q) => {
+    const toks = String(q || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [];
+    return toks.some((t) => qTokens.has(t));
+  });
+  if (relatedFiltered.length) {
     let inner = "";
-    related.forEach((q) => {
+    relatedFiltered.forEach((q) => {
       inner += '<button type="button" class="related-q search-query-action" data-search-query="' +
         escapeSearchHtml(q) + '" style="display:block;width:100%;text-align:left;margin-bottom:0.4rem;">' +
         escapeSearchHtml(q) + "</button>";
@@ -275,13 +304,13 @@ function renderSearchResults(resultsDiv, query, data) {
 
   resultsDiv.innerHTML = html || ('<div class="no-results">No results found for “' + escapeSearchHtml(query) + '”.</div>');
 
-  // Default tab from cognition/signal
+  // Default tab from cognition/signal — definitional queries open Dictionary first
   let prefer = "all";
   if (signal === "directions" && place) prefer = "places";
   else if (signal === "who" && person) prefer = "people";
+  else if (showDict && (signal === "what" || /^(what is|what are|define|meaning of)/i.test(query || ""))) prefer = "dictionary";
   else if ((signal === "what" || domain === "education") && (hasRealSynthesis || wikipedia.length)) prefer = "synthesis";
   else if (domain === "news" && news.length) prefer = "news";
-  else if (showDict && (signal === "what" || signal === "general")) prefer = "dictionary";
 
   resultsDiv.querySelectorAll("[data-constituent]").forEach((tab) => {
     tab.addEventListener("click", () => {
@@ -657,7 +686,9 @@ window.initFullMapWorkspace = async function initFullMapWorkspace() {
       attribution: "&copy; OpenStreetMap"
     }).addTo(map);
     L.marker([lat, lon]).addTo(map).bindPopup(label || "Location").openPopup();
-    setTimeout(() => map.invalidateSize(), 150);
+    setTimeout(function(){ try{ map.invalidateSize(true);}catch(e){} }, 100);
+    setTimeout(function(){ try{ map.invalidateSize(true);}catch(e){} }, 400);
+    setTimeout(function(){ try{ map.invalidateSize(true);}catch(e){} }, 1000);
     if (summary) summary.textContent = (label || "Location") + " (" + lat.toFixed(4) + ", " + lon.toFixed(4) + ")";
   };
 
@@ -680,7 +711,8 @@ window.initFullMapWorkspace = async function initFullMapWorkspace() {
 
   // Geolocation with visible fallback
   if (!navigator.geolocation) {
-    if (summary) summary.textContent = "Geolocation unavailable. Search a city above.";
+    if (summary) summary.textContent = "Geolocation unavailable. Showing default map — search a city above.";
+    paint(9.0820, 8.6753, "Nigeria (default)");
     return;
   }
   navigator.geolocation.getCurrentPosition(
@@ -701,17 +733,22 @@ window.initFullMapWorkspace = async function initFullMapWorkspace() {
         summary.textContent = "Location permission denied or failed. Search a city or place above.";
       }
       console.warn("geolocation", err && err.message);
+      if (summary) summary.textContent = "Location denied or failed. Showing default map — search a place above.";
+      paint(9.0820, 8.6753, "Nigeria (default)");
     },
     { enableHighAccuracy: false, timeout: 12000, maximumAge: 60000 }
   );
 };
 
 
-const HOT_NEWS_REFRESH_MS = 180000;
+const HOT_NEWS_REFRESH_MS = 120000;
 if (!window._hotNewsTimer) {
   window._hotNewsTimer = setInterval(function () {
     if (document.getElementById("homeView") && document.getElementById("homeView").style.display !== "none") {
-      if (typeof loadNewsBucket === "function") loadNewsBucket("hot", "hotNewsList");
+      if (typeof loadNewsBucket === "function") {
+        loadNewsBucket("hot", "hotNewsList");
+        loadNewsBucket("general", "newsList");
+      }
     }
   }, HOT_NEWS_REFRESH_MS);
 }

@@ -345,3 +345,15 @@
   background: #0b1220;
   z-index: 1;
 }
+
+/* Map workspace must have non-zero box when shown */
+#mapView .full-map-canvas,
+#fullInteractiveMap {
+  width: 100% !important;
+  height: min(65vh, 560px) !important;
+  min-height: 300px !important;
+  display: block !important;
+  background: #0b1220;
+  border-radius: 12px;
+  z-index: 1;
+}

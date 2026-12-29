@@ -779,3 +779,25 @@ document.getElementById('btnHeaderPhoneFolder')?.addEventListener('click', () =>
 document.querySelectorAll('[data-go-screen]').forEach(btn => {
   btn.addEventListener('click', () => switchToWorkspace(btn.dataset.goScreen));
 });
+
+
+// LOMINII_MAP_OPEN_HOOK — map must render when view becomes visible
+(function () {
+  const _orig = window.switchToWorkspace;
+  if (typeof _orig !== "function") return;
+  window.switchToWorkspace = function (name) {
+    const r = _orig.apply(this, arguments);
+    if (String(name) === "map") {
+      setTimeout(function () {
+        if (typeof window.initFullMapWorkspace === "function") window.initFullMapWorkspace();
+      }, 50);
+      setTimeout(function () {
+        const el = document.getElementById("fullInteractiveMap");
+        if (el && el._leafletMap) {
+          try { el._leafletMap.invalidateSize(true); } catch (e) {}
+        }
+      }, 300);
+    }
+    return r;
+  };
+})();

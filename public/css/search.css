@@ -303,3 +303,11 @@
   color: #7dd3fc;
   margin: 0 0.25rem 0.5rem 0;
 }
+
+.result-band[data-group="dictionary"] { border-left: 3px solid #22d3ee; padding-left: 0.5rem; }
+.result-band[data-group="synthesis"] { border-left: 3px solid #a78bfa; padding-left: 0.5rem; }
+.result-band[data-group="news"] { border-left: 3px solid #f472b6; padding-left: 0.5rem; }
+.result-band[data-group="sources"] { border-left: 3px solid #94a3b8; padding-left: 0.5rem; }
+.result-band[data-group="videos"] { border-left: 3px solid #fbbf24; padding-left: 0.5rem; }
+.result-band[data-group="places"] { border-left: 3px solid #34d399; padding-left: 0.5rem; }
+.src-tag { margin-left: 0.5rem; font-size: 0.75rem; color: #64748b; }

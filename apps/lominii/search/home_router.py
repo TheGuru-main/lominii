@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 """LOMINII Home Feed: Hot News, Tailored News, Video Highlights & Career/Do-You-Know Insights."""
 from __future__ import annotations
 import os
@@ -199,8 +200,22 @@ async def get_news(category: str = "general", authorization: str | None = Header
     articles: list[dict] = []
     try:
         cached = (await db.execute(select(NewsCache).where(NewsCache.category == requested).limit(1))).scalar_one_or_none()
-        if cached and isinstance(cached.articles, list):
-            articles = list(cached.articles[:20])
+        # Production rule: news cache max 2 minutes — then live refresh
+        cache_fresh = False
+        if cached and isinstance(cached.articles, list) and cached.articles:
+            ts = cached.cached_at
+            if ts is not None:
+                try:
+                    naive = ts.replace(tzinfo=None) if getattr(ts, "tzinfo", None) else ts
+                    age = datetime.utcnow() - naive
+                    cache_fresh = age.total_seconds() < 120
+                except Exception:
+                    cache_fresh = False
+            if cache_fresh:
+                articles = list(cached.articles[:20])
+            else:
+                articles = []
+                print(f"NewsCache stale for {requested!r} — live refresh")
         if not articles:
             q = select(NewsArticle).order_by(NewsArticle.published_at.desc())
             if requested not in ("general", "hot"):
@@ -243,6 +258,7 @@ async def get_news(category: str = "general", authorization: str | None = Header
                 db.add(row)
             else:
                 row.articles = articles[:20]
+                row.cached_at = datetime.utcnow()
             await db.commit()
         except Exception:
             await db.rollback()

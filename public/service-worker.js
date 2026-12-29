@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lominii-v16-landing-offline';
+const CACHE_NAME = 'lominii-v17-results-order-map';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
