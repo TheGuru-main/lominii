@@ -142,7 +142,11 @@ function renderSearchResults(resultsDiv, query, data) {
   const entityCtx = (data.entity_context && typeof data.entity_context === "object") ? data.entity_context : {};
   const person = entityCtx.person_details || null;
   const place = entityCtx.place_details || null;
-  const showDict = Boolean(entityCtx.show_dictionary && data.definition) || Boolean(data.definition && data.dictionary);
+  const showDict = Boolean(
+    (typeof data.definition === "string" && data.definition.trim()) ||
+    (data.dictionary && (data.dictionary.definition || data.dictionary.word)) ||
+    (entityCtx.show_dictionary && data.definition)
+  );
   const dictionaryMatches = list(data.dictionary_matches).filter((i) => i && typeof i.word === "string" && i.word.trim());
   const didYouMean = typeof data.did_you_mean === "string" ? data.did_you_mean.trim() : "";
   const aiText = (typeof data.ai_summary === "string" ? data.ai_summary.trim() : "");
