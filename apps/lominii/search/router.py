@@ -2072,7 +2072,7 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
                        f"Crawler index: {crawler_results}")
         try:
             prompt = build_prompt(query=norm_query, sources=source_text, country=country,
-                language=lang, tier=tier, workspace="search", intent=intent)
+                language=lang, tier=tier, workspace="search", intent=intent, analysis=ctx)
             ai_summary = await generate(prompt, intent=intent, workspace="search",
                                         user_id=str(user.id) if user else None)
         except Exception as exc:
@@ -2108,7 +2108,7 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
         "definition": definition, "dictionary": dictionary, "news": news_articles,
         "wikipedia": wiki_articles, "web_results": web_results, "crawler_results": crawler_results,
         "ai_summary": ai_summary, "did_you_mean": did_you_mean, "suggestions": suggestions, "dictionary_matches": dictionary_matches,
-        "related_questions": await _datamuse_related(norm_query),
+        "related_questions": await _smart_related_searches(norm_query, ctx.get("archetype", "exploratory"), wiki_articles, dictionary_matches),
 
         # NOTE: news gated just above response if present
 
@@ -2118,10 +2118,15 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
             "wikipedia": bool(wiki_articles), "web": bool(web_results), "crawler": bool(crawler_results),
             "videos": bool(video_hits)},
         "videos": video_hits,
+        "serp_plan": ctx.get("serp_plan") or {},
+        "hitl_prompts": (ctx.get("serp_plan") or {}).get("hitl_prompts") or [],
         "cognition": {
             "intent": intent,
             "domain": domain,
-            "query_signal": None,
+            "tone": ctx.get("tone"),
+            "depth": ctx.get("depth"),
+            "archetype": ctx.get("archetype"),
+            "query_signal": ctx.get("archetype"),
             "gsp_k": ctx.get("gsp_k"),
             "gsp_d": ctx.get("gsp_d"),
         },
@@ -2201,15 +2206,59 @@ async def _video_suggestions(db: AsyncSession, query: str, limit: int = 6) -> li
             pass
     return out
 
-async def _datamuse_related(query: str) -> list[str]:
+async def _smart_related_searches(
+    query: str,
+    archetype: str,
+    wiki_articles: list,
+    dictionary_matches: list,
+) -> list[str]:
+    """Generate Google-like contextual follow-up searches."""
+    out: list[str] = []
+    seen = {query.strip().lower()}
+
+    def _push(q: str):
+        clean = " ".join((q or "").split()).strip()
+        k = clean.lower()
+        if clean and k not in seen and len(clean) <= 120:
+            seen.add(k)
+            out.append(clean)
+
+    if archetype == "definition":
+        _push(f"{query} origin and etymology")
+        _push(f"{query} examples in a sentence")
+    elif archetype == "current_events":
+        _push(f"{query} background and timeline")
+        _push(f"{query} impact in Nigeria")
+    elif archetype == "place":
+        _push(f"history and economy of {query}")
+        _push(f"latest news in {query}")
+    elif archetype == "person":
+        _push(f"{query} biography and achievements")
+        _push(f"{query} recent news")
+    else:
+        _push(f"how {query} works step by step")
+        _push(f"{query} latest developments")
+
+    for w in (wiki_articles or [])[:3]:
+        if isinstance(w, dict) and w.get("title"):
+            _push(str(w["title"]))
+
+    for dm in (dictionary_matches or [])[:2]:
+        if isinstance(dm, dict) and dm.get("word"):
+            _push(f"define {dm['word']}")
+
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(4.0, connect=2.0)) as c:
-            r = await c.get("https://api.datamuse.com/words", params={"ml": query, "max": 5})
+        async with httpx.AsyncClient(timeout=httpx.Timeout(3.0, connect=1.5)) as c:
+            r = await c.get("https://datamuse.com", params={"ml": query, "max": 4})
             if r.status_code == 200:
-                return [f"What is {item['word']}?" for item in r.json() if isinstance(item, dict) and item.get("word")][:5]
+                for item in r.json():
+                    w = (item.get("word") or "").strip() if isinstance(item, dict) else ""
+                    if w:
+                        _push(f"{w} vs {query}" if len(query.split()) == 1 else f"{query} {w}")
     except Exception:
         pass
-    return []
+    return out[:7]
+
 
 def _classify_search_entities(query: str, wiki_items: list, dict_def: str | None) -> dict:
     """Extract structured People, Place, and conditional Dictionary context when relevant."""

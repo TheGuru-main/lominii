@@ -1,13 +1,38 @@
 {
-  "name": "LOMINII",
+  "name": "LOMINII — Search, News & Discovery",
   "short_name": "LOMINII",
-  "description": "Knowledge. Light. Discovery.",
+  "description": "Direct answers with verified sources, instant definitions, live news, and local maps.",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#152236",
-  "theme_color": "#152236",
+  "orientation": "portrait-primary",
+  "background_color": "#0b1324",
+  "theme_color": "#0b1324",
+  "categories": ["utilities", "education", "news", "productivity"],
+  "shortcuts": [
+    {
+      "name": "Search & Research",
+      "short_name": "Search",
+      "description": "Ask any question or look up definitions",
+      "url": "/?mode=search",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Live News Pulse",
+      "short_name": "News",
+      "description": "Read latest local and global headlines",
+      "url": "/?mode=news",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "Map & Places",
+      "short_name": "Map",
+      "description": "Explore cities, directions, and nearby places",
+      "url": "/?mode=map",
+      "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ],
   "icons": [
     {
       "src": "/icons/icon-192.png",

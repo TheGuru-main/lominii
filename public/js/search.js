@@ -131,9 +131,7 @@ function renderSearchResults(resultsDiv, query, data) {
   if (window.LominiiTelemetry && typeof LominiiTelemetry.startTopic === "function") {
     LominiiTelemetry.startTopic(query);
   }
-  if (!data.did_you_mean && Array.isArray(data.related_questions) && data.related_questions.length) {
-    data.did_you_mean = data.related_questions[0];
-  }
+
   const list = (v) => (Array.isArray(v) ? v : []);
   const news = list(data.news);
   const wikipedia = list(data.wikipedia);
@@ -191,6 +189,13 @@ function renderSearchResults(resultsDiv, query, data) {
       escapeSearchHtml(didYouMean) + '">' + escapeSearchHtml(didYouMean) + "</button>?");
   }
   html += '<div class="result-constituent-tabs">' + tabs.join("") + "</div>";
+  const hitlPrompts = list(data.hitl_prompts || (data.serp_plan && data.serp_plan.hitl_prompts));
+  if (hitlPrompts.length) {
+    html += '<div class="hitl-refine-bar" style="display:flex;flex-wrap:wrap;gap:0.4rem;margin:0.55rem 0 0.75rem;">' +
+      hitlPrompts.map((h) => '<button type="button" class="mini-pill search-query-action" data-search-query="' +
+        escapeSearchHtml(h.query || h.label || "") + '">✨ ' + escapeSearchHtml(h.label || h.query || "") + "</button>").join("") +
+      "</div>";
+  }
 
   // --- Production band order: definition → explain → news → sources → place/people → videos → related ---
 
@@ -287,11 +292,8 @@ function renderSearchResults(resultsDiv, query, data) {
     html += band("dictionary", "Related words", inner);
   }
 
-  // 8) Continue exploring — only queries that share a token with the user query
-  const relatedFiltered = related.filter((q) => {
-    const toks = String(q || "").toLowerCase().match(/[a-z0-9]{3,}/g) || [];
-    return toks.some((t) => qTokens.has(t));
-  });
+  // 8) Continue exploring — Google-like linked follow-up searches
+  const relatedFiltered = related.filter((q) => typeof q === "string" && q.trim().length > 1);
   if (relatedFiltered.length) {
     let inner = "";
     relatedFiltered.forEach((q) => {
@@ -628,8 +630,8 @@ function renderNewsStack(articles) {
     return `<article class="news-stack-card">
       ${imgTag}
       <div class="news-stack-body">
-        <a href="${safeHref}" target="_blank" rel="noopener noreferrer">}{title}</a>
-        <div class="news-stack-meta">${source}}{when ? " · " + when : ""}</div>
+        <a href="${safeHref}" target="_blank" rel="noopener noreferrer">${title}</a>
+        <div class="news-stack-meta">${source}${when ? " · " + when : ""}</div>
       </div>
     </article>`;
   }).join("");

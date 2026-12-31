@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lominii-v17-results-order-map';
+const CACHE_NAME = 'lominii-v18-hitl-serp-general';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -23,6 +23,7 @@ const STATIC_ASSETS = [
   '/js/common.js',
   '/js/landing.js',
   '/js/search.js',
+  '/js/performSearch.js',
   '/js/settings.js',
   '/js/profile.js',
   '/js/quran.js',
@@ -56,6 +57,12 @@ self.addEventListener('activate', function (event) {
     }));
     await self.clients.claim();
   })());
+});
+
+self.addEventListener('message', function (event) {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', function (event) {
