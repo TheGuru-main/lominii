@@ -357,3 +357,7 @@
   border-radius: 12px;
   z-index: 1;
 }
+
+.home-news-row{display:flex;gap:0.55rem;align-items:flex-start;padding:0.5rem 0;border-bottom:1px solid rgba(148,163,184,0.16);}
+.home-news-thumb{width:64px;height:48px;object-fit:cover;border-radius:8px;flex-shrink:0;}
+.home-news-body{min-width:0;flex:1;}

@@ -430,9 +430,22 @@ async function loadNewsBucket(category, targetId) {
   try {
     const data = await (await apiFetch("/api/news?category=" + encodeURIComponent(category))).json();
     if (badge && data.mastery_level) badge.textContent = data.mastery_level.replace("_", " ");
-    list.innerHTML = (data.articles && data.articles.length)
-      ? data.articles.slice(0, 4).map(a => `<div class="news-headline" style="padding:0.5rem 0;border-bottom:1px solid rgba(148,163,184,0.16);"><div>📌 ${searchResultLink(a)}</div>${a.context_note ? `<span class="news-context-tag">✨ ${escapeSearchHtml(a.context_note)}</span>` : ""}</div>`).join("")
-      : "No briefings available yet.";
+    const arts = (data.articles && data.articles.length) ? data.articles.slice(0, 7) : [];
+    if (!arts.length) {
+      list.innerHTML = "No briefings available yet.";
+      return;
+    }
+    list.innerHTML = arts.map(function (a) {
+      const img = a.image || a.image_url || a.thumbnail || "";
+      const imgHtml = img
+        ? '<img class="home-news-thumb" src="' + escapeSearchHtml(String(img)) + '" alt="" loading="lazy" onerror="this.remove()">'
+        : "";
+      const note = a.context_note
+        ? '<span class="news-context-tag">' + escapeSearchHtml(a.context_note) + "</span>"
+        : "";
+      return '<div class="news-headline home-news-row">' + imgHtml +
+        '<div class="home-news-body"><div>' + searchResultLink(a) + "</div>" + note + "</div></div>";
+    }).join("");
   } catch (_) { list.innerHTML = "Feed unavailable right now."; }
 }
 
