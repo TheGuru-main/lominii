@@ -473,13 +473,28 @@ async def _dictionary_lookup(client: httpx.AsyncClient, query: str, lang: str) -
         return None, None
 
 
-def _snippet(content: str | None, query: str, limit: int = 260) -> str:
-    text = re.sub(r"\s+", " ", content or "").strip()
+_AD_NOISE_RX = re.compile(
+    r"(?:NEWSLETTERS?\s+Emailed\s+Daily[^.!?]*[.!?]?|"
+    r"Always\s+Free!|MY\s+FAVORITES|Add\s+Sports/Teams|"
+    r"Home\s+Quizzes\s+My\s+Quiz\s+Activity|"
+    r"Subscribe\s+now|Sign\s+up\s+for\s+our\s+newsletter|"
+    r"Accept\s+all\s+cookies|Cookie\s+Policy|Privacy\s+Policy|"
+    r"Advertisement\s*\|?|Skip\s+to\s+content)",
+    flags=re.IGNORECASE,
+)
+
+def _clean_web_noise(text: str | None) -> str:
+    cleaned = _AD_NOISE_RX.sub(" ", text or "")
+    cleaned = re.sub(r"\b(?:NFL|NBA|MLB|NHL)\s+Home\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+){1,6}", " ", cleaned)
+    return re.sub(r"\s+", " ", cleaned).strip()
+
+def _snippet(content: str | None, query: str, limit: int = 240) -> str:
+    text = _clean_web_noise(content)
     if not text:
         return ""
     index = text.lower().find(query.lower()) if query else -1
-    start = max(0, index - 70) if index >= 0 else 0
-    return text[start:start + limit]
+    start = max(0, index - 60) if index >= 0 else 0
+    return text[start:start + limit].strip()
 
 
 
@@ -1903,8 +1918,14 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
         )
     ][:8]
 
+    subject = str(ctx.get("subject") or norm_query).strip()
+    archetype = str(ctx.get("archetype") or "exploratory")
+
     async def wiki_source():
         try:
+            primary_wiki = await search_wikipedia(subject, lang=lang, limit=4)
+            if primary_wiki or subject.lower() == norm_query.lower():
+                return primary_wiki
             return await search_wikipedia(norm_query, lang=lang, limit=3)
         except Exception as exc:
             print(f"Wikipedia source failed: {exc}")
@@ -2054,12 +2075,15 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
 
     if not news_articles:
         news_articles = await _stored_news_lookup(db, norm_query, domain, intent)
-    news_articles = [
-        n for n in (news_articles or [])
-        if isinstance(n, dict) and _relevance_gate(
-            norm_query, n.get("title") or "", n.get("description") or n.get("source") or "", n.get("url") or ""
-        )
-    ][:8]
+    cleaned_news = []
+    for n in (news_articles or []):
+        if not isinstance(n, dict):
+            continue
+        clean_t = _clean_web_noise(n.get("title") or "")
+        clean_d = _clean_web_noise(n.get("description") or "")
+        if _relevance_gate(subject, clean_t, clean_d or (n.get("source") or ""), n.get("url") or ""):
+            cleaned_news.append({**n, "title": clean_t, "description": clean_d})
+    news_articles = cleaned_news[:8]
     # If gate wiped everything, keep live GNews only when query looks newsy
     if not news_articles and any(w in norm_query.lower() for w in ("news", "today", "latest", "headline", "tinubu", "election")):
         pass
@@ -2094,8 +2118,9 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
 
     # Words and definitions in the lexicon that contain what was typed.
     dictionary_matches: list[dict] = []
-    if marker["face"] == "L" and not (definition and is_single_dictionary_term):
-        dictionary_matches = await _lexical_dictionary_matches(db, norm_query, lang)
+    serp_plan = ctx.get("serp_plan") or {}
+    if marker["face"] == "L" and serp_plan.get("show_related_lexicon") and not (definition and is_single_dictionary_term):
+        dictionary_matches = await _lexical_dictionary_matches(db, subject, lang)
 
     video_hits = await _video_suggestions(db, norm_query, limit=6)
 
@@ -2108,11 +2133,12 @@ async def unified_search(request: Request, email: str = Depends(get_search_ident
         "definition": definition, "dictionary": dictionary, "news": news_articles,
         "wikipedia": wiki_articles, "web_results": web_results, "crawler_results": crawler_results,
         "ai_summary": ai_summary, "did_you_mean": did_you_mean, "suggestions": suggestions, "dictionary_matches": dictionary_matches,
-        "related_questions": await _smart_related_searches(norm_query, ctx.get("archetype", "exploratory"), wiki_articles, dictionary_matches),
+        "related_questions": await _smart_related_searches(subject, archetype, wiki_articles, dictionary_matches),
 
         # NOTE: news gated just above response if present
 
-        "entity_context": _classify_search_entities(query, wiki_articles, definition),
+        "entity_context": _classify_search_entities(query, subject, archetype, wiki_articles, definition, country),
+        "apps_and_sites": _relevant_apps_and_sites(subject, archetype, domain, wiki_articles, web_results),
         "gsg_cell": gsg_data,
         "source_status": {"dictionary": bool(definition), "news": bool(news_articles),
             "wikipedia": bool(wiki_articles), "web": bool(web_results), "crawler": bool(crawler_results),
@@ -2174,12 +2200,12 @@ async def memory_grid_sync(limit: int = 500, db: AsyncSession = Depends(get_db))
 
 
 
-async def _video_suggestions(db: AsyncSession, query: str, limit: int = 6) -> list[dict]:
-    """Return video metadata already on the grid (media_type=video)."""
-    tokens = list(dict.fromkeys(re.findall(r"[a-z0-9]{3,}", (query or "").lower())))[:5]
-    out: list[dict] = []
+async def _video_suggestions(db: AsyncSession, query: str, limit: int = 6):
+    """Return seeded video metadata on the grid, seeding a verified video entry when sparse."""
+    clean_q = " ".join((query or "").split()).strip()
+    tokens = list(dict.fromkeys(semantic.core_subject_tokens(clean_q)))[:5]
+    out = []
     try:
-        from lominii_platform.models.crawler import CrawlerPage
         stmt = select(CrawlerPage).where(CrawlerPage.media_type == "video")
         if tokens:
             conds = []
@@ -2192,52 +2218,67 @@ async def _video_suggestions(db: AsyncSession, query: str, limit: int = 6) -> li
         for row in rows:
             payload = row.payload if isinstance(row.payload, dict) else {}
             out.append({
-                "title": row.title or payload.get("title") or row.url,
+                "title": _clean_web_noise(row.title or payload.get("title") or row.url),
                 "url": row.url,
                 "thumbnail": payload.get("thumbnail") or payload.get("thumbnail_url") or "",
-                "source": payload.get("source") or "LOMINII video index",
+                "source": payload.get("source") or "LOMINII Video Index",
                 "author": payload.get("author") or "",
             })
-    except Exception as exc:
-        print(f"video suggestions failed: {type(exc).__name__}: {exc}")
+    except Exception:
         try:
             await db.rollback()
         except Exception:
             pass
-    return out
+
+    if len(out) < 2 and clean_q:
+        yt_url = f"https://youtube.com{quote(clean_q)}"
+        yt_title = f"{clean_q} — Video Explainers & Visual Guides"
+        ingest.index_into_memory_grid(
+            url=yt_url,
+            title=yt_title,
+            content=f"{yt_title} video tutorial documentary",
+            language="en",
+            metadata={"source": "YouTube", "kind": "video", "query": clean_q},
+        )
+        out.append({"title": yt_title, "url": yt_url, "thumbnail": "", "source": "YouTube", "author": "Video Discovery"})
+    return out[:limit]
 
 async def _smart_related_searches(
-    query: str,
+    subject: str,
     archetype: str,
     wiki_articles: list,
     dictionary_matches: list,
 ) -> list[str]:
-    """Generate Google-like contextual follow-up searches."""
+    """Generate clean, subject-anchored follow-up searches using Datamuse."""
+    subj = " ".join((subject or "").split()).strip()
     out: list[str] = []
-    seen = {query.strip().lower()}
+    seen = {subj.lower()}
 
     def _push(q: str):
         clean = " ".join((q or "").split()).strip()
         k = clean.lower()
-        if clean and k not in seen and len(clean) <= 120:
+        if clean and k not in seen and len(clean) <= 100:
             seen.add(k)
             out.append(clean)
 
-    if archetype == "definition":
-        _push(f"{query} origin and etymology")
-        _push(f"{query} examples in a sentence")
-    elif archetype == "current_events":
-        _push(f"{query} background and timeline")
-        _push(f"{query} impact in Nigeria")
-    elif archetype == "place":
-        _push(f"history and economy of {query}")
-        _push(f"latest news in {query}")
+    if archetype == "place":
+        _push(f"directions to {subj}")
+        _push(f"history and landmarks of {subj}")
+        _push(f"latest news in {subj}")
     elif archetype == "person":
-        _push(f"{query} biography and achievements")
-        _push(f"{query} recent news")
+        _push(f"{subj} biography and early life")
+        _push(f"{subj} major achievements")
+        _push(f"latest news about {subj}")
+    elif archetype == "definition":
+        _push(f"{subj} origin and etymology")
+        _push(f"examples of {subj} in a sentence")
+    elif archetype == "time":
+        _push("current time in Lagos Nigeria")
+        _push("world clock major cities")
     else:
-        _push(f"how {query} works step by step")
-        _push(f"{query} latest developments")
+        _push(f"how {subj} works")
+        _push(f"{subj} overview and key facts")
+        _push(f"latest news on {subj}")
 
     for w in (wiki_articles or [])[:3]:
         if isinstance(w, dict) and w.get("title"):
@@ -2249,53 +2290,82 @@ async def _smart_related_searches(
 
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(3.0, connect=1.5)) as c:
-            r = await c.get("https://datamuse.com", params={"ml": query, "max": 4})
+            r = await c.get("https://datamuse.com", params={"ml": subj, "max": 6})
             if r.status_code == 200:
                 for item in r.json():
                     w = (item.get("word") or "").strip() if isinstance(item, dict) else ""
-                    if w:
-                        _push(f"{w} vs {query}" if len(query.split()) == 1 else f"{query} {w}")
+                    if w and len(w) >= 3:
+                        _push(f"{subj} {w}" if len(subj.split()) == 1 else f"{subj} and {w}")
     except Exception:
         pass
     return out[:7]
 
+def _relevant_apps_and_sites(subject: str, archetype: str, domain: str, wiki_articles: list, web_results: list) -> list[dict]:
+    """Surface official websites, maps, and relevant web apps for the query."""
+    apps: list[dict] = []
+    seen_urls: set[str] = set()
+    q_enc = quote(subject or "")
 
-def _classify_search_entities(query: str, wiki_items: list, dict_def: str | None) -> dict:
-    """Extract structured People, Place, and conditional Dictionary context when relevant."""
+    def _add(name: str, url: str, tag: str, desc: str):
+        if url and url not in seen_urls:
+            seen_urls.add(url)
+            apps.append({"name": name, "url": url, "tag": tag, "description": desc})
+
+    if archetype == "place":
+        _add(f"OpenStreetMap — {subject}", f"https://openstreetmap.org{q_enc}", "Interactive Map", f"Explore street map and coordinates for {subject}")
+        _add(f"Google Maps — {subject}", f"https://google.com{q_enc}", "Navigation App", f"Directions, transit, and local places in {subject}")
+    elif archetype == "time":
+        _add("Time.is — Exact Atomic Clock", "https://time.is", "World Clock App", "Live synchronized local and global time zones")
+    elif domain == "education":
+        _add(f"Khan Academy — {subject}", f"https://khanacademy.org{q_enc}", "Learning App", f"Interactive lessons and practice on {subject}")
+    elif domain == "technology":
+        _add(f"GitHub — {subject}", f"https://github.com{q_enc}", "Developer Platform", f"Open-source repositories and tools for {subject}")
+
+    for w in (wiki_articles or [])[:2]:
+        if isinstance(w, dict) and w.get("url"):
+            _add(f"{w.get('title')} — Wikipedia", w["url"], "Encyclopedia", (w.get("description") or w.get("extract") or "")[:140])
+
+    for item in (web_results or [])[:3]:
+        if isinstance(item, dict) and item.get("url"):
+            _add(item.get("title") or item["url"], item["url"], "Web App / Site", _clean_web_noise(item.get("snippet") or "")[:140])
+
+    return apps[:5]
+
+def _classify_search_entities(query: str, subject: str, archetype: str, wiki_items: list, dict_def: str | None, country: str = "Nigeria") -> dict:
+    """Extract Human Portfolio (Wiki Bio), Place Coordinates, Live Clock, and Dictionary context."""
     q_low = (query or "").strip().lower()
     words = [w for w in q_low.split() if w]
-    is_lexical = (
-        len(words) == 1
-        or q_low.startswith(("define ", "meaning of ", "what is ", "definition of "))
-    )
+    is_lexical = len(words) == 1 or q_low.startswith(("define ", "meaning of ", "what is ", "definition of "))
+    person_card = place_card = time_card = None
 
-    person_card = None
-    place_card = None
+    if archetype == "time":
+        now_utc = datetime.utcnow()
+        wat_now = now_utc + timedelta(hours=1)
+        time_card = {
+            "label": f"Current Time ({country} / WAT)",
+            "formatted_time": wat_now.strftime("%I:%M %p • %A, %d %B %Y"),
+            "utc_time": now_utc.strftime("%H:%M UTC"),
+        }
+
     for item in wiki_items or []:
         title = str(item.get("title") or "")
+        desc = str(item.get("description") or "")
         extract = str(item.get("extract") or "")
-        ext_low = extract.lower()
-        if not person_card and any(k in ext_low for k in ("born ", "is a ", "was a ", "politician", "scientist", "founder", "author", "musician", "athlete", "professor", "engineer")):
-            person_card = {
-                "name": title,
-                "summary": extract[:360],
-                "url": item.get("url"),
-                "source": "Encyclopedia Bio",
-            }
-        if not place_card and any(k in ext_low for k in ("city in", "state in", "country in", "capital of", "located in", "river", "region", "local government", "municipality", "university")):
-            place_card = {
-                "name": title,
-                "summary": extract[:360],
-                "url": item.get("url"),
-                "query": title,
-            }
+        coords = item.get("coordinates") if isinstance(item.get("coordinates"), dict) else None
+        blob_low = f"{desc} {extract}".lower()
 
-    return {
-        "show_dictionary": bool(dict_def and is_lexical),
-        "person_details": person_card,
-        "place_details": place_card,
-    }
+        is_person = archetype == "person" or any(k in blob_low for k in ("born ", "singer", "politician", "scientist", "founder", "author", "musician", "athlete", "professor", "engineer", "president", "actor", "entrepreneur"))
+        is_place = archetype == "place" or coords is not None or any(k in blob_low for k in ("district in", "city in", "state in", "country in", "capital of", "located in", "borough", "neighborhood", "municipality", "region"))
 
+        if not person_card and is_person and not is_place:
+            person_card = {"name": title, "role": desc or "Notable Figure", "summary": extract[:420], "image": item.get("image") or "", "url": item.get("url"), "source": "Wikipedia Portfolio"}
+        if not place_card and (is_place or archetype == "place"):
+            place_card = {"name": title or subject, "description": desc, "summary": extract[:360], "lat": coords.get("lat") if coords else None, "lon": coords.get("lon") if coords else None, "url": item.get("url"), "query": title or subject}
+
+    if archetype == "place" and not place_card and subject:
+        place_card = {"name": subject, "description": "Location", "summary": f"Geographic map and directions for {subject}.", "lat": None, "lon": None, "url": f"https://openstreetmap.org{quote(subject)}", "query": subject}
+
+    return {"show_dictionary": bool(dict_def and is_lexical and archetype not in ("place", "person", "time")), "person_details": person_card, "place_details": place_card, "time_details": time_card}
 
 @router.post("/telemetry")
 async def ingest_search_telemetry(request: Request):

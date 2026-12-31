@@ -1,4 +1,4 @@
-const CACHE_NAME = 'lominii-v18-hitl-serp-general';
+const CACHE_NAME = 'lominii-v19-consensus-serp';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

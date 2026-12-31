@@ -1,4 +1,11 @@
 // ========== LOMINII Search, Telemetry, Home Insights, Map & Phone Memory ==========
+function cleanNewsNoise(str) {
+  return String(str || "")
+    .replace(/NEWSLETTERS?\s+Emailed\s+Daily[^.!?]*[.!?]?|Always\s+Free!|MY\s+FAVORITES|Add\s+Sports\/Teams|Home\s+Quizzes\s+My\s+Quiz\s+Activity/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function escapeSearchHtml(value) {
   return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
     return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
@@ -246,24 +253,51 @@ function renderSearchResults(resultsDiv, query, data) {
   if (combinedWeb.length) {
     let inner = "";
     combinedWeb.forEach((i) => {
-      inner += card(i, i.snippet ? "<p>" + escapeSearchHtml(i.snippet) + "</p>" : "");
+      inner += card(i, i.snippet ? "<p>" + escapeSearchHtml(cleanNewsNoise(i.snippet)) + "</p>" : "");
     });
     html += band("sources", "Web & index", inner);
   }
 
-  // 5) Places / people
+  // 5) Live Time / Places / Human Portfolio / Relevant Apps & Sites
+  const timeCard = entityCtx.time_details || null;
+  if (timeCard) {
+    html += band("synthesis", escapeSearchHtml(timeCard.label || "Current Time"),
+      '<div class="result-card no-thumb"><div><strong style="font-size:1.25rem;color:#38bdf8;">🕒 ' +
+      escapeSearchHtml(timeCard.formatted_time || "") + '</strong><p style="margin-top:0.25rem;">' +
+      escapeSearchHtml(timeCard.utc_time || "") + "</p></div></div>");
+  }
   if (place) {
-    html += band("places", "Place",
-      '<div class="result-card no-thumb"><div><h3>' + escapeSearchHtml(place.name) +
+    html += band("places", "Place & Map",
+      '<div class="result-card no-thumb"><div><h3>📍 ' + escapeSearchHtml(place.name) +
+      (place.description ? ' <span class="src-tag">' + escapeSearchHtml(place.description) + "</span>" : "") +
       '</h3><p>' + escapeSearchHtml(place.summary || "") +
       '</p><button type="button" class="segment-action-btn" data-open-place-map="' +
-      escapeSearchHtml(place.name) + '">Open map</button>' +
-      '<div id="inlineSearchPlaceMap" class="full-map-canvas" style="height:220px;margin-top:0.5rem;"></div></div></div>');
+      escapeSearchHtml(place.query || place.name) + '">Open Full Map →</button>' +
+      '<div id="inlineSearchPlaceMap" class="full-map-canvas" style="height:220px;margin-top:0.5rem;border-radius:12px;"></div></div></div>');
   }
   if (person) {
-    html += band("people", "People",
-      '<div class="result-card no-thumb"><div><h3>' + escapeSearchHtml(person.name || "Person") +
-      "</h3><p>" + escapeSearchHtml(person.summary || person.bio || "") + "</p></div></div>");
+    const pImg = person.image
+      ? '<img class="result-thumb" src="' + escapeSearchHtml(person.image) + '" alt="" loading="lazy" style="border-radius:12px;object-fit:cover;">'
+      : "";
+    html += band("people", "Profile & Portfolio",
+      '<div class="' + (pImg ? "result-card" : "result-card no-thumb") + '">' + pImg +
+      '<div><h3>👤 ' + escapeSearchHtml(person.name || "Profile") +
+      (person.role ? ' <span class="src-tag">' + escapeSearchHtml(person.role) + "</span>" : "") +
+      '</h3><p>' + escapeSearchHtml(person.summary || person.bio || "") + "</p>" +
+      (person.url ? '<a href="' + escapeSearchHtml(person.url) + '" target="_blank" rel="noopener noreferrer" class="mini-pill" style="display:inline-block;margin-top:0.4rem;">Read Full Bio →</a>' : "") +
+      "</div></div>");
+  }
+  const appsSites = list(data.apps_and_sites);
+  if (appsSites.length) {
+    let appInner = "";
+    appsSites.forEach((a) => {
+      appInner += '<div class="result-card no-thumb"><div><a href="' + escapeSearchHtml(a.url) +
+        '" target="_blank" rel="noopener noreferrer"><strong>' + escapeSearchHtml(a.name) +
+        '</strong></a> <span class="src-tag">' + escapeSearchHtml(a.tag || "Site") + '</span>' +
+        (a.description ? "<p>" + escapeSearchHtml(cleanNewsNoise(a.description)) + "</p>" : "") +
+        "</div></div>";
+    });
+    html += band("sources", "Relevant Apps & Websites", appInner);
   }
 
   // 6) Videos
@@ -341,7 +375,17 @@ function renderSearchResults(resultsDiv, query, data) {
   });
 
   if (place && typeof L !== "undefined" && document.getElementById("inlineSearchPlaceMap")) {
-    _geocodeAndRenderMap("inlineSearchPlaceMap", place.name, 11);
+    if (typeof place.lat === "number" && typeof place.lon === "number") {
+      const mEl = document.getElementById("inlineSearchPlaceMap");
+      if (mEl._leafletMap) mEl._leafletMap.remove();
+      const mp = L.map("inlineSearchPlaceMap").setView([place.lat, place.lon], 13);
+      mEl._leafletMap = mp;
+      L.tileLayer("https://openstreetmap.org{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap" }).addTo(mp);
+      L.marker([place.lat, place.lon]).addTo(mp).bindPopup(escapeSearchHtml(place.name)).openPopup();
+      setTimeout(() => mp.invalidateSize(), 150);
+    } else {
+      _geocodeAndRenderMap("inlineSearchPlaceMap", place.query || place.name, 12);
+    }
   }
   resultsDiv.querySelector("[data-open-place-map]")?.addEventListener("click", (e) => {
     const pName = e.currentTarget.dataset.openPlaceMap;
@@ -424,34 +468,153 @@ async function _reverseGeocodeOSM(lat, lon) {
   }
 }
 
+function _renderNewsComments(aid, comments) {
+  const list = Array.isArray(comments) ? comments : [];
+  if (!list.length) return "";
+  return '<div class="news-comments-box" style="margin-top:0.45rem;padding-left:0.55rem;border-left:2px solid rgba(56,189,248,0.35);">' +
+    list.map((c) => {
+      const replies = Array.isArray(c.replies) ? c.replies : [];
+      const repHtml = replies.map((r) =>
+        '<div style="font-size:0.78rem;color:#cbd5e1;margin:0.2rem 0 0 0.65rem;">↳ <strong>' +
+        escapeSearchHtml(r.author || "Reader") + ":</strong> " + escapeSearchHtml(r.text || "") + "</div>"
+      ).join("");
+      return '<div style="font-size:0.8rem;margin:0.25rem 0;"><strong>' + escapeSearchHtml(c.author || "Reader") +
+        ":</strong> " + escapeSearchHtml(c.text || "") +
+        ' <button type="button" class="mini-pill" style="padding:1px 6px;font-size:0.72rem;" data-news-reply="' +
+        escapeSearchHtml(aid) + '" data-comment-id="' + escapeSearchHtml(c.id || "") + '">Reply</button>' +
+        repHtml + "</div>";
+    }).join("") +
+    "</div>";
+}
+
+function _bindNewsSocialActions(container) {
+  if (!container) return;
+  container.querySelectorAll("[data-news-react]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const aid = btn.dataset.newsReact;
+      const kind = btn.dataset.reactKind || "like";
+      try {
+        const res = await (await apiFetch("/api/news/react", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ article_id: aid, kind }),
+        })).json();
+        if (res.reactions) {
+          btn.textContent = (kind === "fire" ? "🔥 " : "👍 ") + (res.reactions[kind] || 0);
+        }
+      } catch (_) {}
+    });
+  });
+  container.querySelectorAll("[data-news-comment]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const aid = btn.dataset.newsComment;
+      const txt = window.prompt("Add your comment on this headline:");
+      if (!txt || !txt.trim()) return;
+      try {
+        const res = await (await apiFetch("/api/news/comment", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ article_id: aid, text: txt.trim() }),
+        })).json();
+        const box = container.querySelector('[data-comments-for="' + aid + '"]');
+        if (box && res.comments) box.innerHTML = _renderNewsComments(aid, res.comments);
+        _bindNewsSocialActions(container);
+      } catch (_) {}
+    });
+  });
+  container.querySelectorAll("[data-news-reply]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const aid = btn.dataset.newsReply;
+      const cid = btn.dataset.commentId;
+      const txt = window.prompt("Write your reply:");
+      if (!txt || !txt.trim()) return;
+      try {
+        const res = await (await apiFetch("/api/news/reply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ article_id: aid, comment_id: cid, text: txt.trim() }),
+        })).json();
+        const box = container.querySelector('[data-comments-for="' + aid + '"]');
+        if (box && res.comments) box.innerHTML = _renderNewsComments(aid, res.comments);
+        _bindNewsSocialActions(container);
+      } catch (_) {}
+    });
+  });
+  container.querySelectorAll("[data-news-save]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      try {
+        await apiFetch("/api/news/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            article_id: btn.dataset.newsSave,
+            title: btn.dataset.newsTitle || "",
+            url: btn.dataset.newsUrl || "",
+          }),
+        });
+        btn.textContent = "🔖 Saved";
+      } catch (_) {}
+    });
+  });
+}
+
 async function loadNewsBucket(category, targetId) {
   const list = document.getElementById(targetId), badge = document.getElementById("masteryBadge");
   if (!list) return;
   try {
     const data = await (await apiFetch("/api/news?category=" + encodeURIComponent(category))).json();
     if (badge && data.mastery_level) badge.textContent = data.mastery_level.replace("_", " ");
-    const arts = (data.articles && data.articles.length) ? data.articles.slice(0, 7) : [];
+    const limit = category === "hot" ? 10 : 8;
+    const arts = (data.articles && data.articles.length) ? data.articles.slice(0, limit) : [];
     if (!arts.length) {
       list.innerHTML = "No briefings available yet.";
       return;
     }
     list.innerHTML = arts.map(function (a) {
+      const cleanTitle = cleanNewsNoise(a.title || "");
+      const item = Object.assign({}, a, { title: cleanTitle });
+      const aid = a.article_id || "";
+      const rx = a.reactions || { like: 0, fire: 0 };
       const img = a.image || a.image_url || a.thumbnail || "";
-      const imgHtml = img
-        ? '<img class="home-news-thumb" src="' + escapeSearchHtml(String(img)) + '" alt="" loading="lazy" onerror="this.remove()">'
+      const imgHtml = img ? '<img class="home-news-thumb" src="' + escapeSearchHtml(String(img)) + '" alt="" loading="lazy" onerror="this.remove()">' : "";
+      const note = a.context_note ? '<span class="news-context-tag">' + escapeSearchHtml(a.context_note) + "</span>" : "";
+      const actions = aid
+        ? '<div class="news-social-bar" style="display:flex;flex-wrap:wrap;gap:0.35rem;margin-top:0.35rem;">' +
+          '<button type="button" class="mini-pill" data-news-react="' + escapeSearchHtml(aid) + '" data-react-kind="like">👍 ' + (rx.like || 0) + "</button>" +
+          '<button type="button" class="mini-pill" data-news-react="' + escapeSearchHtml(aid) + '" data-react-kind="fire">🔥 ' + (rx.fire || 0) + "</button>" +
+          '<button type="button" class="mini-pill" data-news-comment="' + escapeSearchHtml(aid) + '">💬 Comment</button>' +
+          '<button type="button" class="mini-pill" data-news-save="' + escapeSearchHtml(aid) + '" data-news-title="' + escapeSearchHtml(cleanTitle) + '" data-news-url="' + escapeSearchHtml(a.url || "") + '">🔖 Save</button>' +
+          '</div><div data-comments-for="' + escapeSearchHtml(aid) + '">' + _renderNewsComments(aid, a.comments) + "</div>"
         : "";
-      const note = a.context_note
-        ? '<span class="news-context-tag">' + escapeSearchHtml(a.context_note) + "</span>"
-        : "";
-      return '<div class="news-headline home-news-row">' + imgHtml +
-        '<div class="home-news-body"><div>' + searchResultLink(a) + "</div>" + note + "</div></div>";
+      return '<div class="news-headline home-news-row">' + imgHtml + '<div class="home-news-body"><div>' + searchResultLink(item) + "</div>" + note + actions + "</div></div>";
     }).join("");
+    _bindNewsSocialActions(list);
   } catch (_) { list.innerHTML = "Feed unavailable right now."; }
+}
+
+async function loadHomePrayerTimes() {
+  const grid = document.getElementById("homePrayerGrid");
+  const cityLabel = document.getElementById("prayerCityLabel");
+  if (!grid) return;
+  try {
+    const country = document.getElementById("settingCountry")?.value || "Nigeria";
+    const city = country === "Nigeria" ? "Port Harcourt" : country;
+    const res = await (await apiFetch("/api/home/prayer-times?city=" + encodeURIComponent(city) + "&country=" + encodeURIComponent(country))).json();
+    if (cityLabel && res.city) cityLabel.textContent = res.city;
+    const t = res.timings || {};
+    const names = ["Fajr", "Dhuhr", "Asr", "Maghrib", "Isha"];
+    grid.innerHTML = names.map((n) =>
+      '<span class="mini-pill" style="cursor:default;">🕌 <strong>' + n + ":</strong> " + escapeSearchHtml(String(t[n] || "--:--").split(" ")[0]) + "</span>"
+    ).join("");
+  } catch (_) {
+    grid.textContent = "Fajr 05:24 · Dhuhr 12:38 · Asr 15:56 · Maghrib 18:36 · Isha 19:46";
+  }
 }
 
 async function loadHomeCards() {
   loadNewsBucket("hot", "hotNewsList");
   loadNewsBucket("general", "newsList");
+  loadHomePrayerTimes();
   try {
     const trends = await (await apiFetch("/api/trending")).json();
     const tList = document.getElementById("trendingList");

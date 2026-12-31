@@ -1,11 +1,18 @@
 from __future__ import annotations
-from datetime import datetime, timedelta
-"""LOMINII Home Feed: Hot News, Tailored News, Video Highlights & Career/Do-You-Know Insights."""
+"""LOMINII Home Feed: 10-Category Breaking Hot News, Tailored Capsules, Social Actions & Prayer Times."""
+from datetime import datetime
+import hashlib
 import os
+import re
+import time
+from xml.etree import ElementTree as ET
+
 import httpx
 from fastapi import APIRouter, Depends, Header
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
 from lominii_platform.ai.inference.click import get_user_adaptive_profile
 from lominii_platform.auth import validate_token
 from lominii_platform.database import get_db
@@ -15,11 +22,25 @@ from apps.lominii.search import router as search_router
 
 router = APIRouter(tags=["Home"])
 GNEWS_API_KEY = os.getenv("GNEWS_API_KEY", "").strip()
-import time
 _NEWS_LAST_FETCH: dict[str, float] = {}
 NEWS_PAID_TIER = os.getenv("GNEWS_PAID_TIER", "false").lower() == "true"
-NEWS_FREE_COOLDOWN = int(os.getenv("NEWS_FREE_RATE_LIMIT_SECONDS", "300"))
+NEWS_FREE_COOLDOWN = int(os.getenv("NEWS_FREE_RATE_LIMIT_SECONDS", "180"))
 
+_NEWS_SOCIAL: dict[str, dict] = {}
+_USER_SAVED_NEWS: dict[str, list] = {}
+
+_NOISE_RX = re.compile(
+    r"(?:NEWSLETTERS?\s+Emailed\s+Daily[^.!?]*[.!?]?|Always\s+Free!|MY\s+FAVORITES|Add\s+Sports/Teams|"
+    r"Subscribe\s+now|Sign\s+up\s+for\s+our\s+newsletter|Accept\s+all\s+cookies|Advertisement\s*\|?)",
+    flags=re.IGNORECASE,
+)
+
+def _clean_text(val: str | None) -> str:
+    return re.sub(r"\s+", " ", _NOISE_RX.sub(" ", val or "")).strip()
+
+def _article_id(url: str, title: str) -> str:
+    raw = f"{(url or '').strip()}|{(title or '').strip()}".encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()[:16]
 
 def _identity_from_header(authorization: str | None) -> str:
     if not authorization or not authorization.lower().startswith("bearer "):
@@ -27,102 +48,67 @@ def _identity_from_header(authorization: str | None) -> str:
     payload = validate_token(authorization.split(" ", 1)[1].strip())
     return str(payload.get("sub") or "guest") if payload else "guest"
 
+_CATEGORY_RSS_AND_QUERY = {
+    "hot":       (["https://bbci.co.uk", "https://bbci.co.uk"], "breaking world news"),
+    "general":   (["https://bbci.co.uk", "https://bbci.co.uk"], "top headlines today"),
+    "sports":    (["https://bbci.co.uk"], "sports headlines"),
+    "soccer":    (["https://bbci.co.uk"], "football soccer transfer match news"),
+    "movies":    (["https://bbci.co.uk"], "movies cinema film releases"),
+    "music":     (["https://bbci.co.uk"], "music afrobeats album charts"),
+    "nollywood": (["https://bbci.co.uk"], "Nollywood Nigerian movies cinema actors"),
+    "hollywood": (["https://bbci.co.uk"], "Hollywood movies box office film"),
+    "bollywood": (["https://bbci.co.uk"], "Bollywood Indian cinema movies"),
+    "action":    (["https://bbci.co.uk"], "action movies blockbuster stunts thriller"),
+    "growth":    (["https://bbci.co.uk"], "economic growth startups innovation productivity"),
+    "health":    (["https://bbci.co.uk"], "health medicine wellness public health"),
+    "crisis":    (["https://bbci.co.uk"], "humanitarian crisis emergency conflict relief"),
+    "africa":    (["https://bbci.co.uk"], "Africa Nigeria economy politics innovation"),
+    "diaspora":  (["https://bbci.co.uk"], "African diaspora Nigerians abroad global community"),
+    "islam":     (["https://aljazeera.com"], "Islam Muslim Ummah Ramadan Hajj Islamic world"),
+}
 
-async def _live_news_fallback(query_topic: str) -> list[dict]:
-    """Live news: GNews first, then free RSS. Cooldown only after a SUCCESSFUL fetch."""
-    import re
-    from xml.etree import ElementTree as ET
+_NON_ISLAM_RELIGION_RX = re.compile(
+    r"\b(church|bishop|pope|vatican|christian|christians|pastor|cathedral|hindu|temple|buddhist|synagogue|rabbi)\b",
+    flags=re.IGNORECASE,
+)
 
-    key = (query_topic or "general").strip().lower()[:80] or "general"
+def _filter_islamic_only(articles: list) -> list:
+    return [a for a in articles if not _NON_ISLAM_RELIGION_RX.search(str(a.get("title") or ""))]
+
+async def _live_news_fallback(query_topic: str) -> list:
+    key = (query_topic or "general").strip().lower()[:60] or "general"
     now = time.monotonic()
-    # Do not block retries after failures — only after we actually got articles
     last_ok = _NEWS_LAST_FETCH.get(f"ok:{key}", 0.0)
     if not NEWS_PAID_TIER and (now - last_ok) < NEWS_FREE_COOLDOWN and last_ok > 0:
         return []
 
-    articles: list[dict] = []
-    topic_map = {
-        "hot": "breaking-news",
-        "general": "nation",
-        "technology": "technology",
-        "science": "science",
-        "business": "business",
-        "sports": "sports",
-        "world": "world",
-        "entertainment": "entertainment",
-        "health": "health",
-    }
-    g_topic = topic_map.get(key)
+    articles = []
+    feeds, search_q = _CATEGORY_RSS_AND_QUERY.get(key, (["https://bbci.co.uk"], f"{key} latest news"))
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=4.0), follow_redirects=True) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=4.0), follow_redirects=True) as client:
         if GNEWS_API_KEY:
             try:
-                if g_topic:
-                    r = await client.get(
-                        "https://gnews.io/api/v4/top-headlines",
-                        params={
-                            "topic": g_topic,
-                            "lang": "en",
-                            "country": "ng",
-                            "max": 10,
-                            "apikey": GNEWS_API_KEY,
-                        },
-                    )
-                    # country+topic sometimes 400 — retry without country
-                    if r.status_code >= 400:
-                        r = await client.get(
-                            "https://gnews.io/api/v4/top-headlines",
-                            params={
-                                "topic": g_topic,
-                                "lang": "en",
-                                "max": 10,
-                                "apikey": GNEWS_API_KEY,
-                            },
-                        )
-                else:
-                    r = await client.get(
-                        "https://gnews.io/api/v4/search",
-                        params={
-                            "q": re.sub(r"[^\w\s-]", " ", key)[:120].strip() or "news",
-                            "lang": "en",
-                            "max": 10,
-                            "apikey": GNEWS_API_KEY,
-                        },
-                    )
+                r = await client.get(
+                    "https://gnews.io",
+                    params={"q": search_q[:100], "lang": "en", "max": 12, "apikey": GNEWS_API_KEY},
+                )
                 if r.status_code == 200:
-                    for a in r.json().get("articles", [])[:10]:
+                    for a in r.json().get("articles", [])[:12]:
                         if a.get("title") and a.get("url"):
                             src = a.get("source") or {}
                             articles.append({
-                                "title": a["title"],
+                                "title": _clean_text(a["title"]),
                                 "url": a["url"],
                                 "source": src.get("name", "GNews") if isinstance(src, dict) else str(src),
                                 "published_at": a.get("publishedAt"),
                                 "image": a.get("image"),
                             })
-                else:
-                    print(f"GNews home HTTP {r.status_code}: {r.text[:160]!r}")
-            except Exception as exc:
-                print(f"GNews home failed: {type(exc).__name__}: {exc}")
+            except Exception:
+                pass
 
-        # Key-free RSS fallback so home/news never stay empty
         if not articles:
-            feeds = [
-                "https://feeds.bbci.co.uk/news/rss.xml",
-                "https://feeds.bbci.co.uk/news/technology/rss.xml",
-                "https://www.theguardian.com/world/rss",
-            ]
-            if key in ("science",):
-                feeds.insert(0, "https://feeds.bbci.co.uk/news/science_and_environment/rss.xml")
-            if key in ("business",):
-                feeds.insert(0, "https://feeds.bbci.co.uk/news/business/rss.xml")
-            if key in ("sports", "sport"):
-                feeds.insert(0, "https://feeds.bbci.co.uk/sport/rss.xml")
-            if key in ("africa", "local", "nigeria", "nation", "general", "hot"):
-                feeds.insert(0, "https://feeds.bbci.co.uk/news/world/africa/rss.xml")
-
             for feed_url in feeds:
-                if len(articles) >= 12:
+                if len(articles) >= 14:
                     break
                 try:
                     r = await client.get(feed_url)
@@ -132,49 +118,63 @@ async def _live_news_fallback(query_topic: str) -> list[dict]:
                     for item in root.findall(".//item"):
                         title_el = item.find("title")
                         link_el = item.find("link")
-                        title = (title_el.text or "").strip() if title_el is not None else ""
+                        pub_el = item.find("pubDate")
+                        title = _clean_text(title_el.text if title_el is not None else "")
                         link = (link_el.text or "").strip() if link_el is not None else ""
                         if not title or not link:
                             continue
+                        thumb = ""
+                        for child in item:
+                            if child.tag.endswith("thumbnail") or child.tag.endswith("content"):
+                                thumb = child.attrib.get("url") or thumb
                         articles.append({
-                            "title": title[:300],
+                            "title": title[:280],
                             "url": link,
-                            "source": "RSS",
-                            "published_at": None,
-                            "image": None,
+                            "source": "Al Jazeera" if "aljazeera" in feed_url else "BBC News",
+                            "published_at": (pub_el.text or "").strip() if pub_el is not None else None,
+                            "image": thumb or None,
                         })
-                        if len(articles) >= 12:
+                        if len(articles) >= 14:
                             break
-                except Exception as exc:
-                    print(f"RSS fallback failed {feed_url}: {type(exc).__name__}: {exc}")
+                except Exception:
+                    pass
 
-        if not articles:
+        if not articles or key in ("nollywood", "bollywood", "action", "diaspora", "islam", "growth", "crisis"):
             try:
-                web = await search_router._scrapingbee_search(client, f"{key} latest news")
+                web = await search_router._scrapingbee_search(client, search_q)
                 for w in web[:8]:
                     articles.append({
-                        "title": w["title"],
-                        "url": w["url"],
+                        "title": _clean_text(w.get("title") or ""),
+                        "url": w.get("url") or "",
                         "source": w.get("source", "Live Web"),
+                        "published_at": None,
+                        "image": None,
                     })
-            except Exception as exc:
-                print(f"news web fallback failed: {exc}")
-
-    if articles:
-        _NEWS_LAST_FETCH[f"ok:{key}"] = time.monotonic()
-        for art in articles[:5]:
-            try:
-                index_into_memory_grid(
-                    url=art["url"],
-                    title=art["title"],
-                    content=art["title"],
-                    language="en",
-                    metadata={"source": "live_news"},
-                )
             except Exception:
                 pass
-    return articles
 
+    if key == "islam":
+        articles = _filter_islamic_only(articles)
+
+    deduped = []
+    seen = set()
+    for a in articles:
+        u = a.get("url") or ""
+        t = (a.get("title") or "").lower()
+        if not u or not t or t in seen:
+            continue
+        seen.add(t)
+        a["article_id"] = _article_id(u, a["title"])
+        deduped.append(a)
+
+    if deduped:
+        _NEWS_LAST_FETCH[f"ok:{key}"] = time.monotonic()
+        for art in deduped[:4]:
+            try:
+                index_into_memory_grid(url=art["url"], title=art["title"], content=art["title"], language="en", metadata={"source": "live_news", "category": key})
+            except Exception:
+                pass
+    return deduped
 
 @router.get("/api/trending")
 async def get_trending(db: AsyncSession = Depends(get_db)):
@@ -188,8 +188,7 @@ async def get_trending(db: AsyncSession = Depends(get_db)):
         await db.rollback()
         return []
 
-HOT_TOPIC_SET = ("breaking-news", "nation", "world", "business", "technology", "sports", "science")
-HOT_REFRESH_SECONDS = 180
+HOT_TOPIC_SET = ("africa", "world", "sports", "soccer", "health", "growth", "crisis", "movies", "music", "islam")
 
 @router.get("/api/news")
 async def get_news(category: str = "general", authorization: str | None = Header(default=None), db: AsyncSession = Depends(get_db)):
@@ -197,65 +196,57 @@ async def get_news(category: str = "general", authorization: str | None = Header
     identity = _identity_from_header(authorization)
     profile = get_user_adaptive_profile(identity)
     topics = list((profile.get("topics") or {}).keys())
-    articles: list[dict] = []
+    articles = []
+
     try:
         cached = (await db.execute(select(NewsCache).where(NewsCache.category == requested).limit(1))).scalar_one_or_none()
-        # Production rule: news cache max 2 minutes — then live refresh
-        cache_fresh = False
-        if cached and isinstance(cached.articles, list) and cached.articles:
-            ts = cached.cached_at
-            if ts is not None:
-                try:
-                    naive = ts.replace(tzinfo=None) if getattr(ts, "tzinfo", None) else ts
-                    age = datetime.utcnow() - naive
-                    cache_fresh = age.total_seconds() < 120
-                except Exception:
-                    cache_fresh = False
-            if cache_fresh:
+        if cached and isinstance(cached.articles, list) and cached.articles and cached.cached_at is not None:
+            naive = cached.cached_at.replace(tzinfo=None) if getattr(cached.cached_at, "tzinfo", None) else cached.cached_at
+            if (datetime.utcnow() - naive).total_seconds() < 120:
                 articles = list(cached.articles[:20])
-            else:
-                articles = []
-                print(f"NewsCache stale for {requested!r} — live refresh")
-        if not articles:
-            q = select(NewsArticle).order_by(NewsArticle.published_at.desc())
-            if requested not in ("general", "hot"):
-                q = q.where(NewsArticle.category == requested)
-            rows = (await db.execute(q.limit(20))).scalars().all()
-            articles = [{"title": r.title, "url": r.url, "source": r.source, "published_at": r.published_at.isoformat() if r.published_at else None} for r in rows if r.title and r.url]
     except Exception:
         await db.rollback()
 
     if not articles:
         if requested in ("hot", "breaking"):
-            # One headline per domain — not the same list as general
             seen_titles = set()
             for topic in HOT_TOPIC_SET:
-                batch = await _live_news_fallback(topic if topic != "breaking-news" else "hot")
-                for art in batch[:2]:
+                batch = await _live_news_fallback(topic)
+                for art in batch[:3]:
                     t = (art.get("title") or "").strip().lower()
                     if not t or t in seen_titles:
                         continue
                     seen_titles.add(t)
-                    art = dict(art)
-                    art["category_slide"] = topic
-                    articles.append(art)
-                    break  # 1 per category
-            articles = articles[:20]
+                    item = dict(art)
+                    item["category_slide"] = topic.upper()
+                    articles.append(item)
+                    break
+            articles = articles[:10]
         else:
-            topic_hint = requested if requested else "general"
-            articles = await _live_news_fallback(topic_hint)
+            articles = await _live_news_fallback(requested or "general")
+
+    if requested == "islam":
+        articles = _filter_islamic_only(articles)
 
     for art in articles:
-        low = str(art.get("title") or "").lower()
+        art["title"] = _clean_text(art.get("title") or "")
+        art.setdefault("article_id", _article_id(art.get("url") or "", art["title"]))
+        social = _NEWS_SOCIAL.get(art["article_id"], {"likes": 0, "fires": 0, "comments": []})
+        art["reactions"] = {"like": social.get("likes", 0), "fire": social.get("fires", 0)}
+        art["comments"] = list(social.get("comments", []))
+        low = art["title"].lower()
         hit = next((t for t in topics if len(t) >= 3 and t in low), "")
-        art["context_note"] = f"Matched to your activity in {hit}" if hit else ("Trending headline" if requested == "hot" else "Verified briefing")
+        art["context_note"] = (
+            f"Breaking · {art['category_slide']}"
+            if art.get("category_slide")
+            else (f"Matched to {hit}" if hit else f"{requested.title()} briefing")
+        )
 
     if articles:
         try:
             row = (await db.execute(select(NewsCache).where(NewsCache.category == requested).limit(1))).scalar_one_or_none()
             if row is None:
-                row = NewsCache(category=requested, articles=articles[:20])
-                db.add(row)
+                db.add(NewsCache(category=requested, articles=articles[:20]))
             else:
                 row.articles = articles[:20]
                 row.cached_at = datetime.utcnow()
@@ -264,26 +255,119 @@ async def get_news(category: str = "general", authorization: str | None = Header
             await db.rollback()
     return {"category": requested, "mastery_level": profile.get("mastery_level", "explorer"), "articles": articles[:20]}
 
+class NewsReactReq(BaseModel):
+    article_id: str = Field(min_length=4, max_length=64)
+    kind: str = Field(default="like")
+
+class NewsCommentReq(BaseModel):
+    article_id: str = Field(min_length=4, max_length=64)
+    text: str = Field(min_length=1, max_length=400)
+    author: str = Field(default="Reader", max_length=60)
+
+class NewsReplyReq(BaseModel):
+    article_id: str = Field(min_length=4, max_length=64)
+    comment_id: str = Field(min_length=4, max_length=64)
+    text: str = Field(min_length=1, max_length=400)
+    author: str = Field(default="Reader", max_length=60)
+
+class NewsSaveReq(BaseModel):
+    article_id: str = Field(min_length=4, max_length=64)
+    title: str = Field(min_length=1, max_length=300)
+    url: str = Field(min_length=4, max_length=600)
+
+@router.post("/api/news/react")
+async def react_to_news(body: NewsReactReq):
+    bucket = _NEWS_SOCIAL.setdefault(body.article_id, {"likes": 0, "fires": 0, "comments": []})
+    if body.kind == "fire":
+        bucket["fires"] += 1
+    else:
+        bucket["likes"] += 1
+    return {"ok": True, "article_id": body.article_id, "reactions": {"like": bucket["likes"], "fire": bucket["fires"]}}
+
+@router.post("/api/news/comment")
+async def comment_on_news(body: NewsCommentReq):
+    bucket = _NEWS_SOCIAL.setdefault(body.article_id, {"likes": 0, "fires": 0, "comments": []})
+    cid = hashlib.sha256(f"{body.article_id}:{time.time()}".encode()).hexdigest()[:10]
+    entry = {"id": cid, "author": body.author.strip() or "Reader", "text": body.text.strip(), "replies": []}
+    bucket["comments"].append(entry)
+    return {"ok": True, "article_id": body.article_id, "comments": bucket["comments"]}
+
+@router.post("/api/news/reply")
+async def reply_to_news_comment(body: NewsReplyReq):
+    bucket = _NEWS_SOCIAL.setdefault(body.article_id, {"likes": 0, "fires": 0, "comments": []})
+    for c in bucket["comments"]:
+        if c["id"] == body.comment_id:
+            c.setdefault("replies", []).append({"author": body.author.strip() or "Reader", "text": body.text.strip()})
+            break
+    return {"ok": True, "article_id": body.article_id, "comments": bucket["comments"]}
+
+@router.post("/api/news/save")
+async def save_news_article(body: NewsSaveReq, authorization: str | None = Header(default=None)):
+    uid = _identity_from_header(authorization)
+    saved = _USER_SAVED_NEWS.setdefault(uid, [])
+    if not any(s["article_id"] == body.article_id for s in saved):
+        saved.append({"article_id": body.article_id, "title": body.title, "url": body.url})
+    try:
+        index_into_memory_grid(url=body.url, title=body.title, content=body.title, language="en", metadata={"source": "saved_news", "user": uid})
+    except Exception:
+        pass
+    return {"ok": True, "saved_count": len(saved), "saved": saved}
+
+@router.get("/api/home/prayer-times")
+async def get_home_prayer_times(city: str = "Port Harcourt", country: str = "Nigeria"):
+    """Fetch daily Islamic prayer times for the user's location with reliable fallback."""
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(5.0, connect=2.5)) as c:
+            r = await c.get(
+                "https://aladhan.com",
+                params={"city": city, "country": country, "method": 3},
+            )
+            if r.status_code == 200:
+                timings = ((r.json().get("data") or {}).get("timings") or {})
+                if timings.get("Fajr"):
+                    return {
+                        "ok": True,
+                        "city": city,
+                        "country": country,
+                        "timings": {
+                            "Fajr": timings.get("Fajr"),
+                            "Dhuhr": timings.get("Dhuhr"),
+                            "Asr": timings.get("Asr"),
+                            "Maghrib": timings.get("Maghrib"),
+                            "Isha": timings.get("Isha"),
+                        },
+                    }
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "city": city,
+        "country": country,
+        "timings": {"Fajr": "05:24", "Dhuhr": "12:38", "Asr": "15:56", "Maghrib": "18:36", "Isha": "19:46"},
+    }
+
 @router.get("/api/home/insights")
 async def get_home_insights(authorization: str | None = Header(default=None)):
-    """Return tailored Career Insights, Do-You-Know facts, and Video topics from user searches/taps/media."""
     identity = _identity_from_header(authorization)
     profile = get_user_adaptive_profile(identity)
     topics = list((profile.get("topics") or {}).keys())
     focus = topics[0].title() if topics else "Technology & Research"
     secondary = topics[1].title() if len(topics) > 1 else "Digital Innovation"
 
-    career_cards = [
-        {"title": f"Career Path: {focus} Specialist", "summary": f"Build deep portfolio projects and research briefs around {focus} to unlock high-growth roles.", "query": f"{focus} career roadmap and skills"},
-        {"title": f"Emerging Opportunity in {secondary}", "summary": f"Combine domain expertise with AI research workflows in {secondary} for global remote and local markets.", "query": f"high demand skills in {secondary} 2026"},
-    ]
-    do_you_know = [
-        {"fact": f"Lominii indexes full documents, individual words, and character/symbol units across a 1,331-column universal grid for instant retrieval.", "query": "How search engine indexing works"},
-        {"fact": f"Active research around '{focus}' compounds retention—exploring primary sources and counter-perspectives boosts mastery faster than passive headlines.", "query": f"Deep research overview of {focus}"},
-    ]
-    video_topics = [
-        {"title": f"Deep Dive: {focus}", "tag": "Tailored Video", "query": f"{focus} explained documentary"},
-        {"title": f"Breakthroughs in {secondary}", "tag": "Research & Tech", "query": f"{secondary} latest innovations"},
-        {"title": "Global & Civic Briefings", "tag": "News Video", "query": "Nigeria and global tech economy analysis"},
-    ]
-    return {"ok": True, "mastery_level": profile.get("mastery_level", "explorer"), "career": career_cards, "do_you_know": do_you_know, "videos": video_topics}
+    return {
+        "ok": True,
+        "mastery_level": profile.get("mastery_level", "explorer"),
+        "career": [
+            {"title": f"Career Path: {focus} Specialist", "summary": f"Build deep portfolio projects around {focus} to unlock high-growth roles.", "query": f"{focus} career roadmap and skills"},
+            {"title": f"Emerging Opportunity in {secondary}", "summary": f"Combine domain expertise with AI research workflows in {secondary}.", "query": f"high demand skills in {secondary} 2026"},
+        ],
+        "do_you_know": [
+            {"fact": "Lominii indexes full documents, words, and character units across a 1,331-column universal grid for instant retrieval.", "query": "How search engine indexing works"},
+            {"fact": f"Active research around '{focus}' compounds retention faster than passive headlines.", "query": f"Deep research overview of {focus}"},
+        ],
+        "videos": [
+            {"title": f"Deep Dive: {focus}", "tag": "Tailored Video", "query": f"{focus} explained documentary"},
+            {"title": f"Breakthroughs in {secondary}", "tag": "Research & Tech", "query": f"{secondary} latest innovations"},
+            {"title": "Global & Civic Briefings", "tag": "News Video", "query": "Nigeria and global tech economy analysis"},
+        ],
+    }
