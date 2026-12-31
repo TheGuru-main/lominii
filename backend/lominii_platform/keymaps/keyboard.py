@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII language alphabets, tokenizer and keyboard layouts.
 
@@ -18,7 +19,6 @@ Token kinds
 Everything else (spaces, punctuation, symbols) is dropped.
 """
 
-from __future__ import annotations
 
 import unicodedata
 from functools import lru_cache

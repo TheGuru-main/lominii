@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII Crawler Retrieval Layer
 ==================================
@@ -80,7 +81,6 @@ CrawlerRetrieval orchestrates these components.
 It does not duplicate their mathematics.
 """
 
-from __future__ import annotations
 
 from typing import (
     Any,

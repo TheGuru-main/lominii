@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Request-time grid bind: phone UID owner keys.
 
@@ -14,7 +15,6 @@ Never:
   - load platform grid when prefer_platform is False
   - bind tenant grid into process-wide _SHARED_GRID (bind_process=False)
 """
-from __future__ import annotations
 
 from typing import Any, Callable, Optional
 

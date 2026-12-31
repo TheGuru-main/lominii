@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII Memory Cache
 ======================
@@ -54,7 +55,6 @@ Memory partitions:
 remain logically separated.
 """
 
-from __future__ import annotations
 
 import hashlib
 import json

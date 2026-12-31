@@ -1,7 +1,7 @@
+from __future__ import annotations
 """Intent & Intuition Analyzer – workspace detection, domain tagging, emotional tone,
 technical depth calibration, conditional SERP panel plan, and HITL hooks.
 """
-from __future__ import annotations
 import re
 from .content_filter import is_blocked
 

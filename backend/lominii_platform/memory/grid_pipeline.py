@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Train pipeline for ONE owner grid (user or org).
 
@@ -17,7 +18,6 @@ Per run, under instances/<kind>/<id>/runs/<run_id>/:
 On success the grid snapshot goes to B2 (snapshots/...) and the manifest to
 B2 (workflows/train/...). Weights are never uploaded.
 """
-from __future__ import annotations
 
 import json
 import os

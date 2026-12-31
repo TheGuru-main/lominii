@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII Memory Partition
 ==========================
@@ -99,7 +100,6 @@ MemoryPartition
     Memory partitioning and contextual sharding authority.
 """
 
-from __future__ import annotations
 
 import hashlib
 import json

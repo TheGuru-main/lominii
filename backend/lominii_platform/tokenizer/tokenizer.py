@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII Tokenizer
 ===================
@@ -123,7 +124,6 @@ when available.
 The tokenizer does not apply crawler K/D traversal.
 """
 
-from __future__ import annotations
 
 # LOMINII-P2-HOIST-SYMBOLS — once at module level
 try:

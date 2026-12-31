@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Canonical ownership for DBase / CollabSheets / Presentations / attachments / grids.
 
@@ -9,7 +10,6 @@ Rooms, teams, departments are namespaces *inside* the owner grid.
 SQL UUIDs are relational / audit only — never grid owner identity.
 GSP places objects by name; ownership chooses the parent grid.
 """
-from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Optional

@@ -1,3 +1,4 @@
+from __future__ import annotations
 
 """
 LOMINII-A3-INSTANCE-GRID
@@ -5,7 +6,6 @@ Tenant instance grid: org phone or personal phone snapshot.
 Seed/train platform grid is NEVER used for user RAG crawl.
 Workers share org instance; personal_brainstorm uses user phone instance.
 """
-from __future__ import annotations
 import os
 from pathlib import Path
 from typing import Any, Optional

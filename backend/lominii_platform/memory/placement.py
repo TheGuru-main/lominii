@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII Placement Controller
 ==============================
@@ -116,7 +117,6 @@ Permission and identity validation remain downstream/upstream
 responsibilities of their dedicated modules.
 """
 
-from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Union

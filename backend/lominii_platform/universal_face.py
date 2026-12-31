@@ -1,7 +1,7 @@
+from __future__ import annotations
 """LOMINII Universal Face (C = 1331, digit0 = 1015, symbol_base = 1025).
 Pure deterministic symbol/digit/alphabet index without neural training markers.
 """
-from __future__ import annotations
 from lominii_platform.alphabets import ALPHABETS, normalize_lang
 from lominii_platform.code_symbol_registry import CODE_SYMBOL_TO_COLUMN, match_code_symbol
 

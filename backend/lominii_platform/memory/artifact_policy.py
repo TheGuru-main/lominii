@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Storage policy for artifacts.
 
@@ -6,7 +7,6 @@ Storage policy for artifacts.
 
 Enforced in code: any B2 write goes through check_b2_key() first.
 """
-from __future__ import annotations
 
 import gzip
 import hashlib

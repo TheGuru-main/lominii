@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII Grid Crawler
 ======================
@@ -103,7 +104,6 @@ Canonical crawler configuration:
     backward_d    = 1
 """
 
-from __future__ import annotations
 
 from typing import (
     Any,

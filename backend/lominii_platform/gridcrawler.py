@@ -1,5 +1,5 @@
-"""LOMINII GridCrawler — Forward Traversal, Backward Perturbation & Elastic Cloud."""
 from __future__ import annotations
+"""LOMINII GridCrawler — Forward Traversal, Backward Perturbation & Elastic Cloud."""
 from typing import Any, Dict, List, Tuple
 from lominii_platform.gsp import DIGIT_BASE, SYMBOL_BASE, elastic_cloud, place_text, unit_index
 from lominii_platform.ingest import CENTRAL_MEMORY_CACHE, CENTRAL_MEMORY_GRID

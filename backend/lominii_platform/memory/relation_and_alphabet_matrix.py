@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Relation and Alphabet Matrix
 ===========================
@@ -45,7 +46,6 @@ This module does NOT:
     - generate AI responses
 """
 
-from __future__ import annotations
 
 import string
 

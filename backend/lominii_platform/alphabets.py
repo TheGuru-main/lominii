@@ -1,5 +1,5 @@
-"""Pure multilingual alphabet definitions for LOMINII (no neural training markers)."""
 from __future__ import annotations
+"""Pure multilingual alphabet definitions for LOMINII (no neural training markers)."""
 
 ALPHABETS: dict[str, str] = {
     "en": "abcdefghijklmnopqrstuvwxyz",

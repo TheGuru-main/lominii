@@ -1,5 +1,5 @@
-"""Offline-ish knowledge seeds: wiki topics to place on the MemoryGrid."""
 from __future__ import annotations
+"""Offline-ish knowledge seeds: wiki topics to place on the MemoryGrid."""
 
 # 3+ starters per domain — expand anytime
 KNOWLEDGE_TOPICS: dict[str, list[str]] = {

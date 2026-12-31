@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 GSP name identity — SAME chain as training/tokenizer.
 
@@ -19,7 +20,6 @@ Column mapping (lang-aware):
   so short Latin alphabets (~26) and longer ones (fr, ar, yo, …) all land in 0..53
   without forcing English a–z only.
 """
-from __future__ import annotations
 
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 

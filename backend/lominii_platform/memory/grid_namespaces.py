@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Surfaces inside an org|user instance MemoryGrid.
 
@@ -14,7 +15,6 @@ Each record should carry:
   grid_ns, object_name, doc_uid (letter-chain), description,
   owner_phone_uid, workspace_id (optional), start_row (placement if any)
 """
-from __future__ import annotations
 from typing import Any, Dict, List, Optional
 
 NAMESPACES = (

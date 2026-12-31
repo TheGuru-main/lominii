@@ -1,5 +1,5 @@
-"""Behavioral telemetry & adaptive user mastery engine for Lominii."""
 from __future__ import annotations
+"""Behavioral telemetry & adaptive user mastery engine for Lominii."""
 import time
 from typing import Any, Dict, List
 from lominii_platform.ingest import CENTRAL_MEMORY_CACHE

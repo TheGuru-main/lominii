@@ -1,5 +1,5 @@
-"""Boot-time multilingual seeding for LOMINII GSP Grid & Centralized MemoryGrid."""
 from __future__ import annotations
+"""Boot-time multilingual seeding for LOMINII GSP Grid & Centralized MemoryGrid."""
 
 import asyncio
 import os

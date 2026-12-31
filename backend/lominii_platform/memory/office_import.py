@@ -1,8 +1,8 @@
+from __future__ import annotations
 """
 Import Excel / CSV into Lominii SheetS cell maps.
 Bytes from client upload, file:// or B2 payload_ref, or http(s) URL.
 """
-from __future__ import annotations
 import csv
 import io
 import re

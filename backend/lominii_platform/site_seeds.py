@@ -1,5 +1,5 @@
-"""First-party live architectures — priority seeds for LOMINII crawl + search."""
 from __future__ import annotations
+"""First-party live architectures — priority seeds for LOMINII crawl + search."""
 
 SITE_SEEDS: list[dict] = [
     {

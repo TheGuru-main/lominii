@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 User / Workspace Preference Store
 ==================================
@@ -21,7 +22,6 @@ Scope inside memory_partition: PARTITION_SCOPE = "preference"
 Key: (user_id, workspace_id) — stored under the user's own scope, not
 shared with other members of the same workspace.
 """
-from __future__ import annotations
 import math
 import re
 import time

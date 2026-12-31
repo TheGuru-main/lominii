@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LEGACY NAME — not a 4th grid.
 
@@ -9,7 +10,6 @@ via memory.grid_request.bind_request_grid / integration.ensure_request_grid.
 Never invent an empty MemoryGrid for tenants.
 """
 
-from __future__ import annotations
 
 import os
 from typing import Any, Optional

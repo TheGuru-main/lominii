@@ -1,9 +1,9 @@
+from __future__ import annotations
 """
 Active org membership check for instance grid access (ReBAC-light).
 
 credential_active must be True. Workers have no grid; they access org grid only.
 """
-from __future__ import annotations
 from typing import Optional
 
 def is_active_member(user_id: str, org_id: str, db=None) -> bool:

@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Platform grid — Lominii-owned seed/train target (not a tenant instance grid).
 
@@ -7,7 +8,6 @@ Rules:
   - Workers have no grid; they use the org instance grid.
   - get_shared_grid is an alias for get_platform_grid (backward compatible).
 """
-from __future__ import annotations
 
 import json
 import os

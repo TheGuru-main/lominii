@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII Matrix Mathematics
 ============================
@@ -108,7 +109,6 @@ Matrix Maths is the mathematical signal layer between the established
 analysis/partition layers and the relationship/alphabet matrix.
 """
 
-from __future__ import annotations
 
 import hashlib
 import json

@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Per-worker PSTM scope for rooms and departments.
 
@@ -5,7 +6,6 @@ Key: (org_phone_uid | personal, worker_phone_uid, workspace_id)
 Hydrates name, role, department, title, conversation path.
 AI must read this scope for the speaking worker — no cross-worker bleed.
 """
-from __future__ import annotations
 from typing import Any, Dict, Optional
 
 try:

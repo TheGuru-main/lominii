@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Canonical Code Symbol Registry.
 Version 1.0.0 — 250 columns x 1 row.
@@ -5,7 +6,6 @@ Column index hardcoded (stable, never reorder).
 Registry marker = non-negative column.
 Uniform grid marker = face seat (symbol_base+col) in tokenizer — ACCD-REGISTRY-FACE-ALIGN.
 """
-from __future__ import annotations
 
 CODE_SYMBOL_REGISTRY_VERSION = "1.0.0"
 CODE_GRID_COLUMNS = 310

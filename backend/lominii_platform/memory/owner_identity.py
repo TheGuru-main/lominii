@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Canonical owner identity for grids and placement.
 
@@ -11,7 +12,6 @@ DB UUID is support only (FK, JWT sub lookup).
 Workers: no org grid ownership; no org-level start_row ownership.
 Worker message box uses their own phone + start_row (message path).
 """
-from __future__ import annotations
 from typing import Any, Optional, Tuple
 
 try:

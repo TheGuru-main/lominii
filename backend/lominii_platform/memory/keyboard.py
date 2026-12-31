@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII Keyboard / GSP Input Mapping
 =======================================
@@ -96,7 +97,6 @@ Additional local-language layouts can be registered without
 changing the placement algorithm.
 """
 
-from __future__ import annotations
 
 import hashlib
 import secrets

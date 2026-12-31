@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 LOMINII Memory Grid
 =====================
@@ -103,7 +104,6 @@ The canonical operational memory grid is:
     64 rows
 """
 
-from __future__ import annotations
 
 import hashlib
 

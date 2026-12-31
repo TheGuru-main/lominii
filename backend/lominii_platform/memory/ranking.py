@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Ranking Module
 
@@ -55,7 +56,6 @@ Important:
 - K and D are crawler concepts, not tokenizer/storage concepts.
 """
 
-from __future__ import annotations
 
 import re
 

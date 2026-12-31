@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Per-User Short-Term Memory (PSTM)
 =================================
@@ -13,7 +14,6 @@ Holds:
 Backed by an in-process dict with TTL + LRU eviction.
 Persistence to disk is intentionally opt-in via save()/load().
 """
-from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field

@@ -1,5 +1,5 @@
-"""Resolve public video page metadata for grid seeding (no full download)."""
 from __future__ import annotations
+"""Resolve public video page metadata for grid seeding (no full download)."""
 import re
 import httpx
 

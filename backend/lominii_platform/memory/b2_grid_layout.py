@@ -1,3 +1,4 @@
+from __future__ import annotations
 """
 Explicit B2 key layout for platform vs instance grids.
 
@@ -19,7 +20,6 @@ Weights stay under models/ (not mixed into grids/).
 Messages / workflow continuity can use:
   {prefix}/continuity/{kind}/{id}/...
 """
-from __future__ import annotations
 import hashlib
 import json
 import os

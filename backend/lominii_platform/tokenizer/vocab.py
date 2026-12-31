@@ -1,3 +1,4 @@
+from __future__ import annotations
 """Dense vocabulary: each seat becomes one embedding row.
 
 Rows:
@@ -12,7 +13,6 @@ A unit that BPE cannot place falls back to the unk-BPE row. There is no seat cap
 The map is saved as tokenizer_vocab.json, and vocab_size is the number of rows.
 """
 
-from __future__ import annotations
 
 import json
 from pathlib import Path

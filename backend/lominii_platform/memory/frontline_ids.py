@@ -1,6 +1,6 @@
+from __future__ import annotations
 
 """Frontline addressable IDs — never expose SQL UUID to clients."""
-from __future__ import annotations
 import re
 from typing import Optional
 

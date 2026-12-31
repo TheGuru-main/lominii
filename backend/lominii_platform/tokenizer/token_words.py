@@ -1,10 +1,10 @@
+from __future__ import annotations
 """One word splitter for training and prompts.
 
 token_word reads normalized, then original, then token, then stem. split_words runs the
 tokenizer and returns the words in that order. Build and encode paths must both use these.
 """
 
-from __future__ import annotations
 
 from lominii_platform.tokenizer import tokenize as _tokenize
 

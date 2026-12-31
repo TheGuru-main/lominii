@@ -1,5 +1,5 @@
-"""HTTP helpers for namespace place/list on the bound owner grid."""
 from __future__ import annotations
+"""HTTP helpers for namespace place/list on the bound owner grid."""
 import base64
 import os
 import uuid

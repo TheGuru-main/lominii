@@ -1,6 +1,6 @@
+from __future__ import annotations
 from datetime import datetime, timedelta
 """LOMINII Home Feed: Hot News, Tailored News, Video Highlights & Career/Do-You-Know Insights."""
-from __future__ import annotations
 import os
 import httpx
 from fastapi import APIRouter, Depends, Header
